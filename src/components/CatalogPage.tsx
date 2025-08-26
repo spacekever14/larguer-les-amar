@@ -258,7 +258,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
         {currentProducts.length > 0 ? (
           <div className={`grid gap-6 ${
             viewMode === 'grid' 
-              ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' 
+              ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-4' 
               : 'grid-cols-1'
           }`}>
             {currentProducts.map(product => (
