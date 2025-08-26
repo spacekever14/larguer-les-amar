@@ -3,6 +3,9 @@ const sqlite3 = require('sqlite3').verbose();
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
 require('dotenv').config();
 
 const app = express();
@@ -12,6 +15,45 @@ const JWT_SECRET = process.env.JWT_SECRET || 'larguer-les-amar-secret-key';
 // Middleware
 app.use(cors());
 app.use(express.json());
+// Servir les fichiers statiques (images uploadées)
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Servir les fichiers statiques du dossier public (images placeholder)
+app.use('/images', express.static(path.join(__dirname, '..', 'public', 'images')));
+
+// Configuration de multer pour l'upload d'images
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    const uploadPath = path.join(__dirname, 'uploads', 'images');
+    // Créer le dossier s'il n'existe pas
+    if (!fs.existsSync(uploadPath)) {
+      fs.mkdirSync(uploadPath, { recursive: true });
+    }
+    cb(null, uploadPath);
+  },
+  filename: function (req, file, cb) {
+    // Générer un nom de fichier unique
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, 'product-' + uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+// Filtrer les types de fichiers acceptés
+const fileFilter = (req, file, cb) => {
+  // Accepter seulement les images
+  if (file.mimetype.startsWith('image/')) {
+    cb(null, true);
+  } else {
+    cb(new Error('Seuls les fichiers image sont autorisés!'), false);
+  }
+};
+
+const upload = multer({ 
+  storage: storage,
+  fileFilter: fileFilter,
+  limits: {
+    fileSize: 5 * 1024 * 1024 // Limite à 5MB
+  }
+});
 
 // Initialiser la base de données SQLite
 const db = new sqlite3.Database('./database.sqlite', (err) => {
@@ -567,6 +609,34 @@ app.get('/api/admin/orders', authenticateToken, (req, res) => {
 
     res.json(Object.values(ordersMap));
   });
+});
+
+// Route pour upload d'images
+app.post('/api/upload-image', authenticateToken, upload.single('image'), (req, res) => {
+  try {
+    // Vérifier que l'utilisateur est admin
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Accès refusé' });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ error: 'Aucun fichier uploadé' });
+    }
+
+    // Construire l'URL de l'image
+    const imageUrl = `http://localhost:3001/uploads/images/${req.file.filename}`;
+    
+    res.json({ 
+      success: true, 
+      imageUrl: imageUrl,
+      filename: req.file.filename,
+      originalName: req.file.originalname,
+      size: req.file.size
+    });
+  } catch (error) {
+    console.error('Erreur lors de l\'upload:', error);
+    res.status(500).json({ error: 'Erreur lors de l\'upload de l\'image' });
+  }
 });
 
 // Route de test

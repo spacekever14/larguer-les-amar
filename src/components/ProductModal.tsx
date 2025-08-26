@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, ShoppingCart, AlertTriangle, Info } from 'lucide-react';
+import { X, ShoppingCart, AlertTriangle } from 'lucide-react';
 import { Product } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -12,14 +12,15 @@ interface ProductModalProps {
 const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) => {
   const { isValidatedCustomer, user } = useAuth();
   const { addToCart } = useCart();
-  const [quantity, setQuantity] = useState(product.moq);
+  const [quantity, setQuantity] = useState(product.minOrder || 1);
 
   const canViewPrice = isValidatedCustomer || user?.role === 'admin';
-  const isLowStock = product.stock <= product.lowStockThreshold;
+  const isLowStock = product.stock <= (product.lowStockThreshold || 10);
   const isOutOfStock = product.stock === 0;
 
   const handleAddToCart = () => {
-    if (quantity >= product.moq && quantity <= product.stock) {
+    const minOrder = product.minOrder || 1;
+    if (quantity >= minOrder && quantity <= product.stock) {
       addToCart(product, quantity);
       onClose();
     }
@@ -59,18 +60,13 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) => {
             <div className="space-y-4">
               <div className="relative">
                 <img
-                  src={product.image}
+                  src={product.imageUrl || '/images/placeholder.jpg'}
                   alt={product.name}
                   className="w-full h-80 object-cover rounded-lg"
                 />
                 
                 {/* Status badges */}
                 <div className="absolute top-4 left-4 flex flex-col gap-2">
-                  {product.isArchived && (
-                    <span className="bg-gray-800 text-white px-3 py-1 rounded text-sm font-medium">
-                      Archivé
-                    </span>
-                  )}
                   {isLowStock && !isOutOfStock && (
                     <span className="flex items-center bg-yellow-500 text-white px-3 py-1 rounded text-sm">
                       <AlertTriangle className="w-4 h-4 mr-1" />
@@ -92,66 +88,11 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) => {
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <span className={`text-lg ${categoryInfo.color}`}>{categoryInfo.icon}</span>
-                  <span className="text-sm text-gray-500">{categoryInfo.name} • {product.subcategory}</span>
+                  <span className="text-sm text-gray-500">{categoryInfo.name}</span>
                 </div>
-                
-                {product.scientificName && (
-                  <p className="text-lg text-gray-600 italic mb-2">{product.scientificName}</p>
-                )}
                 
                 <p className="text-gray-700 leading-relaxed">{product.description}</p>
               </div>
-
-              {/* Specifications */}
-              {Object.keys(product.specifications).length > 0 && (
-                <div>
-                  <h3 className="font-semibold text-lg mb-3 flex items-center gap-2">
-                    <Info className="h-5 w-5 text-emerald-600" />
-                    Spécifications
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {product.specifications.size && (
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Taille:</span>
-                        <span className="font-medium">{product.specifications.size}</span>
-                      </div>
-                    )}
-                    {product.specifications.waterType && (
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Type d'eau:</span>
-                        <span className="font-medium">
-                          {product.specifications.waterType === 'freshwater' ? 'Eau douce' : 'Eau salée'}
-                        </span>
-                      </div>
-                    )}
-                    {product.specifications.difficulty && (
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Difficulté:</span>
-                        <span className={`font-medium ${
-                          product.specifications.difficulty === 'easy' ? 'text-green-600' :
-                          product.specifications.difficulty === 'medium' ? 'text-yellow-600' : 'text-red-600'
-                        }`}>
-                          {product.specifications.difficulty === 'easy' ? 'Facile' :
-                           product.specifications.difficulty === 'medium' ? 'Moyen' : 'Difficile'}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  
-                  {product.specifications.compatibility && (
-                    <div className="mt-3">
-                      <span className="text-gray-600">Compatibilité:</span>
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {product.specifications.compatibility.map((comp, index) => (
-                          <span key={index} className="bg-emerald-100 text-emerald-800 px-2 py-1 rounded text-sm">
-                            {comp}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
 
               {/* Price and Stock */}
               <div className="border-t pt-6">
@@ -169,20 +110,20 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) => {
                 </div>
                 
                 <div className="text-sm text-gray-600 mb-6">
-                  Quantité minimale de commande: <span className="font-medium">{product.moq} unité{product.moq > 1 ? 's' : ''}</span>
+                  Quantité minimale de commande: <span className="font-medium">{product.minOrder || 1} unité{(product.minOrder || 1) > 1 ? 's' : ''}</span>
                 </div>
 
                 {/* Add to Cart */}
-                {canViewPrice && !isOutOfStock && !product.isArchived && (
+                {canViewPrice && !isOutOfStock && (
                   <div className="space-y-4">
                     <div className="flex items-center gap-4">
                       <label className="text-sm font-medium text-gray-700">Quantité:</label>
                       <input
                         type="number"
-                        min={product.moq}
+                        min={product.minOrder || 1}
                         max={product.stock}
                         value={quantity}
-                        onChange={(e) => setQuantity(Math.max(product.moq, parseInt(e.target.value) || product.moq))}
+                        onChange={(e) => setQuantity(Math.max(product.minOrder || 1, parseInt(e.target.value) || (product.minOrder || 1)))}
                         className="w-24 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
                       />
                     </div>
@@ -195,7 +136,7 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) => {
 
                     <button
                       onClick={handleAddToCart}
-                      disabled={quantity < product.moq || quantity > product.stock}
+                      disabled={quantity < (product.minOrder || 1) || quantity > product.stock}
                       className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-400 text-white px-6 py-3 rounded-lg font-semibold flex items-center justify-center gap-2 transition-colors"
                     >
                       <ShoppingCart className="h-5 w-5" />

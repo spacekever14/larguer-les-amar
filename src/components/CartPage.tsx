@@ -97,29 +97,27 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
               <div key={item.product.id} className="bg-white rounded-lg shadow p-6">
                 <div className="flex items-start gap-4">
                   <img
-                    src={item.product.image}
+                    src={item.product.imageUrl || '/images/placeholder.jpg'}
                     alt={item.product.name}
                     className="w-20 h-20 object-cover rounded-lg"
+                    onError={(e) => {
+                      e.currentTarget.src = '/images/placeholder.jpg';
+                    }}
                   />
                   
                   <div className="flex-1">
                     <h3 className="font-semibold text-lg text-gray-900 mb-1">
                       {item.product.name}
                     </h3>
-                    {item.product.scientificName && (
-                      <p className="text-sm text-gray-500 italic mb-2">
-                        {item.product.scientificName}
-                      </p>
-                    )}
                     <p className="text-sm text-gray-600 mb-2">
-                      {item.product.subcategory}
+                      {item.product.category}
                     </p>
                     <div className="flex items-center justify-between">
                       <span className="text-lg font-bold text-emerald-600">
                         {(item.product.wholesalePrice || item.product.price || 0).toFixed(2)} CAD / unité
                       </span>
                       <div className="text-sm text-gray-500">
-                        MOQ: {item.product.minOrder} | Stock: {item.product.stock}
+                        MOQ: {item.product.minOrder || 1} | Stock: {item.product.stock}
                       </div>
                     </div>
                   </div>
@@ -127,7 +125,7 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
                   {/* Quantity Controls */}
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => updateQuantity(item.product.id, item.quantity - 1)}
+                      onClick={() => updateQuantity(item.product.id.toString(), item.quantity - 1)}
                       disabled={item.quantity <= (item.product.minOrder || 1)}
                       className="p-1 rounded-full hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
@@ -139,7 +137,7 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
                     </span>
                     
                     <button
-                      onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
+                      onClick={() => updateQuantity(item.product.id.toString(), item.quantity + 1)}
                       disabled={item.quantity >= item.product.stock}
                       className="p-1 rounded-full hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
@@ -149,7 +147,7 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
 
                   {/* Remove Button */}
                   <button
-                    onClick={() => removeFromCart(item.product.id)}
+                    onClick={() => removeFromCart(item.product.id.toString())}
                     className="p-2 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-full transition-colors"
                   >
                     <Trash2 className="h-4 w-4" />

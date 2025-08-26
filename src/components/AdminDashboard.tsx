@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { BarChart3, Package, Users, ShoppingBag, AlertTriangle, TrendingUp, Edit, Plus, Save, X } from 'lucide-react';
-import { adminApi, productsApi } from '../services/api';
+import { BarChart3, Package, Users, ShoppingBag, AlertTriangle, TrendingUp, Edit, Plus, Save, X, Upload, ImageIcon } from 'lucide-react';
+import { adminApi, productsApi, uploadApi } from '../services/api';
 import { Product, User, Order, StockAlert } from '../types';
 
 const AdminDashboard = () => {
@@ -21,6 +21,9 @@ const AdminDashboard = () => {
     category: '',
     imageUrl: ''
   });
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
 
   useEffect(() => {
     loadDashboardData();
@@ -108,6 +111,47 @@ const AdminDashboard = () => {
         setError('Erreur lors de la suppression du produit');
       }
     }
+  };
+
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      setSelectedFile(file);
+      
+      // Créer un aperçu de l'image
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        setImagePreview(e.target?.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleUploadImage = async () => {
+    if (!selectedFile) return;
+
+    setUploadingImage(true);
+    try {
+      const result = await uploadApi.uploadImage(selectedFile);
+      setNewProduct({ ...newProduct, imageUrl: result.imageUrl });
+      setSelectedFile(null);
+      setImagePreview(null);
+      // Réinitialiser l'input file
+      const fileInput = document.getElementById('imageUpload') as HTMLInputElement;
+      if (fileInput) fileInput.value = '';
+    } catch (err) {
+      setError('Erreur lors de l\'upload de l\'image');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const clearImageSelection = () => {
+    setSelectedFile(null);
+    setImagePreview(null);
+    setNewProduct({ ...newProduct, imageUrl: '' });
+    const fileInput = document.getElementById('imageUpload') as HTMLInputElement;
+    if (fileInput) fileInput.value = '';
   };
 
   if (loading) {
@@ -362,13 +406,109 @@ const AdminDashboard = () => {
                         onChange={(e) => setNewProduct({ ...newProduct, category: e.target.value })}
                         className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
                       />
-                      <input
-                        type="url"
-                        placeholder="URL de l\'image"
-                        value={newProduct.imageUrl}
-                        onChange={(e) => setNewProduct({ ...newProduct, imageUrl: e.target.value })}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                      />
+                      
+                      {/* Section upload d'image */}
+                      <div className="space-y-3">
+                        <label className="block text-sm font-medium text-gray-700">
+                          Image du produit
+                        </label>
+                        
+                        {/* Option 1: Upload fichier local */}
+                        <div className="border-2 border-dashed border-gray-300 rounded-lg p-4">
+                          <div className="text-center">
+                            <ImageIcon className="mx-auto h-12 w-12 text-gray-400" />
+                            <div className="mt-2">
+                              <label htmlFor="imageUpload" className="cursor-pointer">
+                                <span className="mt-2 block text-sm font-medium text-gray-900">
+                                  Choisir un fichier local
+                                </span>
+                                <input
+                                  id="imageUpload"
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={handleFileSelect}
+                                  className="hidden"
+                                />
+                              </label>
+                            </div>
+                            {selectedFile && (
+                              <div className="mt-3">
+                                <p className="text-sm text-gray-600">
+                                  Fichier sélectionné: {selectedFile.name}
+                                </p>
+                                <div className="mt-2 flex justify-center space-x-2">
+                                  <button
+                                    onClick={handleUploadImage}
+                                    disabled={uploadingImage}
+                                    className="inline-flex items-center px-3 py-1 border border-transparent text-xs font-medium rounded text-white bg-green-600 hover:bg-green-700 disabled:bg-gray-400"
+                                  >
+                                    {uploadingImage ? (
+                                      <>
+                                        <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-white mr-1"></div>
+                                        Upload...
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Upload className="w-3 h-3 mr-1" />
+                                        Uploader
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    onClick={clearImageSelection}
+                                    className="inline-flex items-center px-3 py-1 border border-gray-300 text-xs font-medium rounded text-gray-700 bg-white hover:bg-gray-50"
+                                  >
+                                    <X className="w-3 h-3 mr-1" />
+                                    Annuler
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                            {imagePreview && (
+                              <div className="mt-3">
+                                <img
+                                  src={imagePreview}
+                                  alt="Aperçu"
+                                  className="mx-auto h-20 w-20 object-cover rounded-lg"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Ou séparateur */}
+                        <div className="relative">
+                          <div className="absolute inset-0 flex items-center">
+                            <div className="w-full border-t border-gray-300" />
+                          </div>
+                          <div className="relative flex justify-center text-sm">
+                            <span className="px-2 bg-white text-gray-500">OU</span>
+                          </div>
+                        </div>
+
+                        {/* Option 2: URL d'image */}
+                        <input
+                          type="url"
+                          placeholder="URL de l'image"
+                          value={newProduct.imageUrl}
+                          onChange={(e) => setNewProduct({ ...newProduct, imageUrl: e.target.value })}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                        />
+                        
+                        {/* Aperçu de l'image si URL fournie */}
+                        {newProduct.imageUrl && !imagePreview && (
+                          <div className="mt-2">
+                            <img
+                              src={newProduct.imageUrl}
+                              alt="Aperçu de l'image"
+                              className="h-20 w-20 object-cover rounded-lg"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                            />
+                          </div>
+                        )}
+                      </div>
                     </div>
                     <div className="flex justify-end space-x-2 mt-6">
                       <button
