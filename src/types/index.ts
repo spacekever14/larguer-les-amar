@@ -5,15 +5,32 @@ export interface User {
   lastName: string;
   company: string;
   businessName?: string;
-  role: 'admin' | 'stock_manager' | 'wholesale_customer';
+  role: 'admin' | 'stock_manager' | 'wholesale_customer' | 'customer';
   isValidated: boolean;
   createdAt: string;
   password?: string;
   phone?: string;
   siret?: string;
+  neq?: string;
+  province?: string;
   address?: string;
   city?: string;
   postalCode?: string;
+}
+
+export interface AccountRequest {
+  id: number;
+  email: string;
+  firstName: string;
+  lastName: string;
+  company: string;
+  phone?: string;
+  neq?: string;
+  province?: string;
+  address?: string;
+  city?: string;
+  postalCode?: string;
+  createdAt: string;
 }
 
 export interface Product {

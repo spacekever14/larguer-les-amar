@@ -45,7 +45,8 @@ export const authApi = {
     lastName: string;
     company: string;
     phone?: string;
-    siret?: string;
+    neq?: string;
+    province?: string;
     address?: string;
     city?: string;
     postalCode?: string;
@@ -122,6 +123,16 @@ export const adminApi = {
 
   getOrders: async () => {
     const response = await api.get('/admin/orders');
+    return response.data;
+  },
+
+  getAccountRequests: async () => {
+    const response = await api.get('/admin/account-requests');
+    return response.data;
+  },
+
+  rejectAccountRequest: async (requestId: number) => {
+    const response = await api.delete(`/admin/account-requests/${requestId}`);
     return response.data;
   },
 };

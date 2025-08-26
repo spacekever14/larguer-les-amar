@@ -77,6 +77,8 @@ db.serialize(() => {
       company TEXT NOT NULL,
       phone TEXT,
       siret TEXT,
+      neq TEXT,
+      province TEXT,
       address TEXT,
       city TEXT,
       postalCode TEXT,
@@ -234,7 +236,7 @@ const authenticateToken = (req, res, next) => {
 // Routes d'authentification
 app.post('/api/register', async (req, res) => {
   try {
-    const { email, password, firstName, lastName, company, phone, siret, address, city, postalCode } = req.body;
+    const { email, password, firstName, lastName, company, phone, neq, province, address, city, postalCode } = req.body;
     
     // Vérifier si l'utilisateur existe déjà
     db.get('SELECT * FROM users WHERE email = ?', [email], async (err, row) => {
@@ -251,9 +253,9 @@ app.post('/api/register', async (req, res) => {
 
       // Insérer le nouvel utilisateur
       db.run(`
-        INSERT INTO users (email, password, firstName, lastName, company, phone, siret, address, city, postalCode)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `, [email, hashedPassword, firstName, lastName, company, phone, siret, address, city, postalCode], 
+        INSERT INTO users (email, password, firstName, lastName, company, phone, neq, province, address, city, postalCode)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [email, hashedPassword, firstName, lastName, company, phone, neq, province, address, city, postalCode], 
       function(err) {
         if (err) {
           return res.status(500).json({ error: 'Erreur lors de la création du compte' });
@@ -548,7 +550,7 @@ app.put('/api/admin/users/:id/validate', authenticateToken, (req, res) => {
     return res.status(403).json({ error: 'Accès interdit' });
   }
 
-  db.run('UPDATE users SET isValidated = TRUE WHERE id = ?', [req.params.id], function(err) {
+  db.run('UPDATE users SET isValidated = TRUE, role = "wholesale_customer" WHERE id = ?', [req.params.id], function(err) {
     if (err) {
       return res.status(500).json({ error: 'Erreur serveur' });
     }
@@ -558,6 +560,45 @@ app.put('/api/admin/users/:id/validate', authenticateToken, (req, res) => {
     }
 
     res.json({ message: 'Utilisateur validé avec succès' });
+  });
+});
+
+// Récupérer les demandes d'ouverture de compte en attente
+app.get('/api/admin/account-requests', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès interdit' });
+  }
+
+  db.all(`
+    SELECT id, email, firstName, lastName, company, phone, neq, province, 
+           address, city, postalCode, createdAt 
+    FROM users 
+    WHERE isValidated = FALSE AND role = 'customer'
+    ORDER BY createdAt DESC
+  `, (err, requests) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur serveur' });
+    }
+    res.json(requests);
+  });
+});
+
+// Rejeter une demande d'ouverture de compte
+app.delete('/api/admin/account-requests/:id', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès interdit' });
+  }
+
+  db.run('DELETE FROM users WHERE id = ? AND isValidated = FALSE', [req.params.id], function(err) {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur serveur' });
+    }
+    
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Demande non trouvée' });
+    }
+
+    res.json({ message: 'Demande rejetée avec succès' });
   });
 });
 

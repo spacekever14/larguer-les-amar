@@ -1,5 +1,5 @@
 import React from 'react';
-import { Fish, Package, Users, Shield, Truck, BarChart3, Sparkles, Star, Award, Globe } from 'lucide-react';
+import { Fish, Package, Users, Shield, Sparkles, Award, Globe } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Logo from './Logo';
 
@@ -10,36 +10,31 @@ interface HomePageProps {
 const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const { user, isValidatedCustomer } = useAuth();
 
-  const features = [
-    {
-      icon: <Fish className="h-8 w-8" />,
-      title: 'Poissons d\'Exception',
-      description: 'Large sélection de poissons d\'eau douce et salée, des variétés communes aux raretés.'
-    },
-    {
-      icon: <Package className="h-8 w-8" />,
-      title: 'Accessoires Pro',
-      description: 'Équipements et accessoires de qualité professionnelle pour tous vos besoins.'
-    },
+  const whyChooseUs = [
     {
       icon: <Users className="h-8 w-8" />,
-      title: 'Service B2B',
-      description: 'Service dédié aux professionnels avec tarifs grossiste et support personnalisé.'
+      title: 'Une jeune entreprise familiale qui se démarque',
+      description: 'Nous sommes une entreprise familiale québécoise passionnée par l\'aquariophilie. Notre objectif : vous offrir une grande diversité de poissons et de produits, avec un souci constant de qualité, tant au niveau des produits que du service.'
     },
     {
-      icon: <Truck className="h-8 w-8" />,
-      title: 'Livraison Spécialisée',
-      description: 'Transport adapté aux animaux vivants avec garantie de fraîcheur.'
+      icon: <Globe className="h-8 w-8" />,
+      title: 'Soutenir local, c\'est gagnant pour tous',
+      description: 'En choisissant une entreprise québécoise, vous réduisez les délais et les coûts de transport, facilitez la communication, et avez même la possibilité de venir nous rencontrer en personne. Un service plus rapide, plus humain, et plus proche de vos besoins.'
     },
     {
       icon: <Shield className="h-8 w-8" />,
-      title: 'Qualité Garantie',
-      description: 'Tous nos produits sont sélectionnés et contrôlés par nos experts.'
+      title: 'Des poissons en santé, c\'est notre priorité',
+      description: 'Tous nos poissons passent une quarantaine d\'au moins deux semaines avant d\'être proposés à la vente. Ce protocole rigoureux nous permet de garantir des animaux en pleine santé et de vous offrir un produit fiable et durable.'
     },
     {
-      icon: <BarChart3 className="h-8 w-8" />,
-      title: 'Gestion Simplifiée',
-      description: 'Interface intuitive pour gérer vos commandes et suivre votre inventaire.'
+      icon: <Fish className="h-8 w-8" />,
+      title: 'Besoin de conseils ? On est là pour vous !',
+      description: 'Que ce soit pour le choix des espèces, l\'entretien ou l\'aménagement, n\'hésitez jamais à nous poser vos questions. Notre équipe est disponible, à l\'écoute, et toujours prête à vous aider.'
+    },
+    {
+      icon: <Award className="h-8 w-8" />,
+      title: 'Bien plus que du vivant : des produits locaux de qualité',
+      description: 'Nous proposons aussi une sélection de produits québécois de confiance, comme ceux des compagnies Ekilab et Akua Design, ainsi que la marque Polyp Lab. L\'excellence locale et internationale, à portée de main !'
     }
   ];
 
@@ -62,27 +57,17 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           <div className="absolute top-2/3 right-1/3 w-2 h-2 bg-white opacity-40 rounded-full animate-bounce delay-1500"></div>
         </div>
         
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-32">
           <div className="text-center">
-            <div className="flex justify-center mb-6 transform hover:scale-110 transition-transform duration-300">
+            <div className="flex justify-center mb-24 transform hover:scale-110 transition-transform duration-300">
               <div className="relative">
-                <Logo size="lg" showText={false} />
-                <div className="absolute -inset-4 bg-gradient-to-r from-primary-400 to-blue-400 opacity-20 rounded-full blur-lg animate-pulse"></div>
+                <Logo size="lg" showText={false} className="scale-[4]" />
+                <div className="absolute -inset-16 bg-gradient-to-r from-primary-400 to-blue-400 opacity-20 rounded-full blur-lg animate-pulse"></div>
               </div>
             </div>
-            <h1 className="text-4xl md:text-6xl font-bold mb-6 bg-gradient-to-r from-white via-primary-100 to-blue-100 bg-clip-text text-transparent animate-pulse">
-              LARGUER LES AMAR
-            </h1>
-            <div className="flex justify-center mb-6">
-              <div className="flex space-x-1">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="w-6 h-6 text-yellow-400 fill-current animate-pulse" style={{animationDelay: `${i * 200}ms`}} />
-                ))}
-              </div>
-            </div>
-            <p className="text-xl md:text-2xl text-primary-100 mb-8 max-w-3xl mx-auto leading-relaxed">
+            <p className="text-xl md:text-2xl text-primary-100 mb-10 max-w-4xl mx-auto leading-relaxed">
               🌊 Votre partenaire de confiance en aquariophilie professionnelle 🐠<br/>
-              <span className="text-lg text-primary-200">Découvrez notre sélection premium de poissons, plantes et accessoires</span>
+              <span className="text-lg text-primary-200">Entreprise familiale québécoise passionnée</span>
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
               {!user ? (
@@ -92,8 +77,8 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     className="group relative bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white px-8 py-4 rounded-xl font-semibold transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105 hover:-translate-y-1"
                   >
                     <span className="relative z-10 flex items-center">
-                      <Sparkles className="w-5 h-5 mr-2" />
-                      Devenir Grossiste
+                      <Users className="w-5 h-5 mr-2" />
+                      Demande d'Ouverture de Compte
                     </span>
                     <div className="absolute inset-0 bg-gradient-to-r from-primary-400 to-blue-500 opacity-0 group-hover:opacity-100 rounded-xl transition-opacity duration-300 blur-xl"></div>
                   </button>
@@ -102,7 +87,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     className="group relative border-2 border-white text-white hover:bg-white hover:text-primary-900 px-8 py-4 rounded-xl font-semibold transition-all duration-300 backdrop-blur-sm bg-white bg-opacity-10 hover:bg-opacity-100 transform hover:scale-105"
                   >
                     <span className="flex items-center">
-                      <Users className="w-5 h-5 mr-2" />
+                      <Package className="w-5 h-5 mr-2" />
                       Se Connecter
                     </span>
                   </button>
@@ -141,34 +126,36 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               </div>
             </div>
             <h2 className="text-4xl font-bold bg-gradient-to-r from-primary-800 to-blue-800 bg-clip-text text-transparent mb-6">
-              Pourquoi Choisir LARGUER LES AMAR ?
+              Pourquoi Nous Choisir ? 🍁
             </h2>
             <p className="text-xl text-gray-600 max-w-3xl mx-auto leading-relaxed">
-              🌟 Une solution complète pour tous vos besoins en aquariophilie professionnelle 🌟
+              🌟 Une entreprise familiale québécoise dédiée à l'excellence en aquariophilie 🌟
             </p>
           </div>
           
-          <div className="grid md:grid-cols-3 gap-8">
-            {features.map((feature, index) => (
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {whyChooseUs.map((reason, index) => (
               <div 
                 key={index} 
-                className="group text-center p-8 bg-white rounded-2xl shadow-lg hover:shadow-2xl transition-all duration-500 border border-primary-100 hover:border-primary-300 transform hover:scale-105 hover:-translate-y-2 relative overflow-hidden"
+                className="group text-left p-8 bg-white rounded-2xl shadow-lg hover:shadow-2xl transition-all duration-500 border border-primary-100 hover:border-primary-300 transform hover:scale-105 hover:-translate-y-2 relative overflow-hidden"
                 style={{animationDelay: `${index * 150}ms`}}
               >
                 {/* Gradient overlay on hover */}
                 <div className="absolute inset-0 bg-gradient-to-br from-primary-500 to-blue-500 opacity-0 group-hover:opacity-5 transition-opacity duration-500 rounded-2xl"></div>
                 
                 <div className="relative z-10">
-                  <div className="flex justify-center mb-6">
-                    <div className="p-4 bg-gradient-to-br from-primary-500 to-primary-600 text-white rounded-2xl shadow-lg group-hover:shadow-xl transition-all duration-300 transform group-hover:scale-110 group-hover:rotate-6">
-                      {feature.icon}
+                  <div className="flex items-start mb-6">
+                    <div className="p-4 bg-gradient-to-br from-primary-500 to-primary-600 text-white rounded-2xl shadow-lg group-hover:shadow-xl transition-all duration-300 transform group-hover:scale-110 group-hover:rotate-6 mr-4 flex-shrink-0">
+                      {reason.icon}
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-bold text-gray-900 mb-4 group-hover:text-primary-700 transition-colors duration-300 leading-tight">
+                        {reason.title}
+                      </h3>
                     </div>
                   </div>
-                  <h3 className="text-xl font-bold text-gray-900 mb-4 group-hover:text-primary-700 transition-colors duration-300">
-                    {feature.title}
-                  </h3>
-                  <p className="text-gray-600 leading-relaxed group-hover:text-gray-700 transition-colors duration-300">
-                    {feature.description}
+                  <p className="text-gray-600 leading-relaxed group-hover:text-gray-700 transition-colors duration-300 text-justify">
+                    {reason.description}
                   </p>
                 </div>
                 
@@ -203,10 +190,10 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           <div className="text-center mb-12">
             <h2 className="text-3xl font-bold mb-4 flex items-center justify-center">
               <Globe className="w-8 h-8 mr-3 animate-spin" style={{animationDuration: '10s'}} />
-              Nos Chiffres Parlent
+              LARGUER LES AMAR en Chiffres
               <Globe className="w-8 h-8 ml-3 animate-spin" style={{animationDuration: '10s', animationDirection: 'reverse'}} />
             </h2>
-            <p className="text-primary-100 text-lg">Des résultats qui témoignent de notre expertise</p>
+            <p className="text-primary-100 text-lg">L'expertise familiale québécoise qui fait la différence</p>
           </div>
           
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
@@ -215,15 +202,15 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 <div className="text-4xl font-bold mb-2 bg-gradient-to-r from-yellow-300 to-orange-300 bg-clip-text text-transparent">
                   154+
                 </div>
-                <div className="text-primary-100 font-medium">🐠 Produits en stock</div>
+                <div className="text-primary-100 font-medium">🐠 Espèces disponibles</div>
               </div>
             </div>
             <div className="group transform hover:scale-110 transition-all duration-300">
               <div className="bg-white bg-opacity-10 backdrop-blur-sm rounded-2xl p-6 hover:bg-opacity-20 transition-all duration-300 border border-white border-opacity-20">
                 <div className="text-4xl font-bold mb-2 bg-gradient-to-r from-green-300 to-blue-300 bg-clip-text text-transparent">
-                  250+
+                  2+
                 </div>
-                <div className="text-primary-100 font-medium">👥 Clients satisfaits</div>
+                <div className="text-primary-100 font-medium">🍁 Semaines de quarantaine</div>
               </div>
             </div>
             <div className="group transform hover:scale-110 transition-all duration-300">
@@ -231,78 +218,17 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 <div className="text-4xl font-bold mb-2 bg-gradient-to-r from-purple-300 to-pink-300 bg-clip-text text-transparent">
                   24h
                 </div>
-                <div className="text-primary-100 font-medium">🚚 Livraison express</div>
+                <div className="text-primary-100 font-medium">🚚 Livraison au Québec</div>
               </div>
             </div>
             <div className="group transform hover:scale-110 transition-all duration-300">
               <div className="bg-white bg-opacity-10 backdrop-blur-sm rounded-2xl p-6 hover:bg-opacity-20 transition-all duration-300 border border-white border-opacity-20">
                 <div className="text-4xl font-bold mb-2 bg-gradient-to-r from-red-300 to-yellow-300 bg-clip-text text-transparent">
-                  99%
+                  100%
                 </div>
-                <div className="text-primary-100 font-medium">⭐ Taux de satisfaction</div>
+                <div className="text-primary-100 font-medium">🏠 Entreprise familiale</div>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Testimonials Section */}
-      <section className="py-20 bg-gradient-to-b from-primary-50 to-white relative overflow-hidden">
-        <div className="absolute inset-0">
-          <div className="absolute top-20 left-20 w-20 h-20 bg-blue-200 opacity-30 rounded-full blur-xl animate-pulse"></div>
-          <div className="absolute bottom-20 right-20 w-32 h-32 bg-primary-200 opacity-30 rounded-full blur-xl animate-pulse delay-1000"></div>
-        </div>
-        
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl font-bold bg-gradient-to-r from-primary-800 to-blue-800 bg-clip-text text-transparent mb-6">
-              Ce Que Disent Nos Clients 💬
-            </h2>
-            <p className="text-xl text-gray-600">Des témoignages qui parlent d'eux-mêmes</p>
-          </div>
-          
-          <div className="grid md:grid-cols-3 gap-8">
-            {[
-              {
-                name: "Marie Dubois",
-                role: "Propriétaire d'animalerie",
-                content: "Service exceptionnel ! Les poissons arrivent toujours en parfaite santé et le support client est fantastique. 🐠✨",
-                rating: 5
-              },
-              {
-                name: "Jean-Pierre Martin",
-                role: "Aquariophile professionnel",
-                content: "La qualité des produits est incomparable. Je recommande à tous les professionnels de l'aquariophilie ! 🌟",
-                rating: 5
-              },
-              {
-                name: "Sophie Chen",
-                role: "Gestionnaire de centre aquatique",
-                content: "Livraison rapide et prix compétitifs. Exactement ce qu'il faut pour notre business. Merci LARGUER LES AMAR ! 🚚💚",
-                rating: 5
-              }
-            ].map((testimonial, index) => (
-              <div 
-                key={index} 
-                className="group bg-white rounded-2xl p-8 shadow-lg hover:shadow-2xl transition-all duration-500 border border-primary-100 hover:border-primary-300 transform hover:scale-105 hover:-translate-y-2"
-                style={{animationDelay: `${index * 200}ms`}}
-              >
-                <div className="flex justify-center mb-4">
-                  <div className="flex space-x-1">
-                    {[...Array(testimonial.rating)].map((_, i) => (
-                      <Star key={i} className="w-5 h-5 text-yellow-400 fill-current animate-pulse" style={{animationDelay: `${i * 100}ms`}} />
-                    ))}
-                  </div>
-                </div>
-                <p className="text-gray-700 text-center mb-6 italic leading-relaxed">
-                  "{testimonial.content}"
-                </p>
-                <div className="text-center border-t border-primary-100 pt-4">
-                  <div className="font-bold text-primary-700">{testimonial.name}</div>
-                  <div className="text-sm text-gray-600">{testimonial.role}</div>
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       </section>
@@ -323,11 +249,11 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               </div>
             </div>
             <h2 className="text-4xl font-bold mb-6 bg-gradient-to-r from-white via-primary-100 to-blue-100 bg-clip-text text-transparent">
-              Prêt à Plonger dans l'Aventure ? 🌊
+              Rejoignez la Famille LARGUER LES AMAR ! �
             </h2>
             <p className="text-xl text-primary-100 mb-10 leading-relaxed">
-              🚀 Rejoignez notre réseau de professionnels et accédez à des tarifs grossiste exclusifs<br/>
-              <span className="text-lg text-primary-200">Votre succès en aquariophilie commence ici !</span>
+              🚀 Découvrez les avantages d'une entreprise familiale québécoise dédiée à votre succès<br/>
+              <span className="text-lg text-primary-200">Votre partenaire de confiance en aquariophilie professionnelle</span>
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
               <button
@@ -336,13 +262,13 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               >
                 <span className="relative z-10 flex items-center">
                   <Award className="w-6 h-6 mr-3 animate-pulse" />
-                  Créer un Compte Professionnel
+                  Demande d'Ouverture de Compte
                   <Sparkles className="w-5 h-5 ml-3 animate-spin" />
                 </span>
                 <div className="absolute inset-0 bg-gradient-to-r from-pink-500 to-violet-500 opacity-0 group-hover:opacity-100 rounded-2xl transition-opacity duration-300 blur-xl"></div>
               </button>
               <div className="text-primary-200 text-sm">
-                ✨ Inscription gratuite • Validation sous 24h ✨
+                🍁 Entreprise familiale québécoise • Service personnalisé 🍁
               </div>
             </div>
           </div>

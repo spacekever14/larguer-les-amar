@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
-import { BarChart3, Package, Users, ShoppingBag, AlertTriangle, TrendingUp, Edit, Plus, Save, X, Upload, ImageIcon } from 'lucide-react';
+import { BarChart3, Package, Users, ShoppingBag, AlertTriangle, TrendingUp, Edit, Plus, Save, X, Upload, ImageIcon, UserCheck, UserX, Clock } from 'lucide-react';
 import { adminApi, productsApi, uploadApi } from '../services/api';
-import { Product, User, Order, StockAlert } from '../types';
+import { Product, User, Order, StockAlert, AccountRequest } from '../types';
 
 const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState('overview');
   const [products, setProducts] = useState<Product[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [accountRequests, setAccountRequests] = useState<AccountRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -32,15 +33,17 @@ const AdminDashboard = () => {
   const loadDashboardData = async () => {
     try {
       setLoading(true);
-      const [productsData, usersData, ordersData] = await Promise.all([
+      const [productsData, usersData, ordersData, accountRequestsData] = await Promise.all([
         productsApi.getAll(),
         adminApi.getUsers(),
-        adminApi.getOrders()
+        adminApi.getOrders(),
+        adminApi.getAccountRequests()
       ]);
       
       setProducts(productsData);
       setUsers(usersData);
       setOrders(ordersData);
+      setAccountRequests(accountRequestsData);
     } catch (err) {
       setError('Erreur lors du chargement des données');
       console.error(err);
@@ -154,6 +157,26 @@ const AdminDashboard = () => {
     if (fileInput) fileInput.value = '';
   };
 
+  const handleValidateAccount = async (requestId: number) => {
+    try {
+      await adminApi.validateUser(requestId);
+      await loadDashboardData();
+    } catch (err) {
+      setError('Erreur lors de la validation du compte');
+    }
+  };
+
+  const handleRejectAccount = async (requestId: number) => {
+    if (confirm('Êtes-vous sûr de vouloir rejeter cette demande d\'ouverture de compte ?')) {
+      try {
+        await adminApi.rejectAccountRequest(requestId);
+        await loadDashboardData();
+      } catch (err) {
+        setError('Erreur lors du rejet de la demande');
+      }
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -204,6 +227,7 @@ const AdminDashboard = () => {
             {[
               { id: 'overview', name: 'Vue d\'ensemble', icon: BarChart3 },
               { id: 'products', name: 'Produits', icon: Package },
+              { id: 'account-requests', name: 'Demandes d\'ouverture', icon: Clock },
               { id: 'customers', name: 'Clients', icon: Users },
               { id: 'orders', name: 'Commandes', icon: ShoppingBag },
               { id: 'alerts', name: 'Alertes Stock', icon: AlertTriangle }
@@ -648,6 +672,110 @@ const AdminDashboard = () => {
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {/* Account Requests Tab */}
+        {activeTab === 'account-requests' && (
+          <div className="mt-8">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-xl font-semibold text-gray-900">Demandes d'ouverture de compte</h2>
+              <div className="bg-blue-50 px-3 py-1 rounded-full">
+                <span className="text-sm text-blue-700 font-medium">
+                  {accountRequests.length} demande{accountRequests.length !== 1 ? 's' : ''} en attente
+                </span>
+              </div>
+            </div>
+            
+            {accountRequests.length === 0 ? (
+              <div className="text-center py-12">
+                <Clock className="mx-auto h-12 w-12 text-gray-400" />
+                <h3 className="mt-2 text-sm font-medium text-gray-900">Aucune demande en attente</h3>
+                <p className="mt-1 text-sm text-gray-500">
+                  Toutes les demandes d'ouverture de compte ont été traitées.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-hidden shadow ring-1 ring-black ring-opacity-5 md:rounded-lg">
+                <table className="min-w-full divide-y divide-gray-300">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Entreprise / Contact
+                      </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Email
+                      </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        NEQ / Province
+                      </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Téléphone
+                      </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Date de demande
+                      </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {accountRequests.map((request) => (
+                      <tr key={request.id} className="hover:bg-gray-50">
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div>
+                            <div className="text-sm font-medium text-gray-900">
+                              {request.company}
+                            </div>
+                            <div className="text-sm text-gray-500">
+                              {request.firstName} {request.lastName}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                          {request.email}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div>
+                            <div className="text-sm text-gray-900">
+                              NEQ: {request.neq || 'Non fourni'}
+                            </div>
+                            <div className="text-sm text-gray-500">
+                              {request.province || 'Non fourni'}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                          {request.phone || 'Non fourni'}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                          {new Date(request.createdAt).toLocaleDateString('fr-CA')}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                          <div className="flex space-x-2">
+                            <button
+                              onClick={() => handleValidateAccount(request.id)}
+                              className="bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded-md text-xs flex items-center space-x-1"
+                            >
+                              <UserCheck className="h-3 w-3" />
+                              <span>Valider</span>
+                            </button>
+                            <button
+                              onClick={() => handleRejectAccount(request.id)}
+                              className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-md text-xs flex items-center space-x-1"
+                            >
+                              <UserX className="h-3 w-3" />
+                              <span>Rejeter</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
 

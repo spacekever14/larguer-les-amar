@@ -14,9 +14,10 @@ const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
     email: '',
     company: '',
     phone: '',
-    siret: '',
+    neq: '', // Numéro d'entreprise du Québec au lieu de SIRET
     address: '',
     city: '',
+    province: 'QC', // Province par défaut
     postalCode: '',
     password: '',
     confirmPassword: ''
@@ -58,9 +59,10 @@ const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
         lastName: formData.lastName,
         company: formData.company,
         phone: formData.phone,
-        siret: formData.siret,
+        neq: formData.neq,
         address: formData.address,
         city: formData.city,
+        province: formData.province,
         postalCode: formData.postalCode
       };
 
@@ -92,10 +94,11 @@ const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
             <div className="flex items-center justify-center mb-6">
               <Fish className="h-12 w-12 text-emerald-600" />
             </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">Demande envoyée!</h2>
+            <h2 className="text-2xl font-bold text-gray-900 mb-4">Demande envoyée! 🍁</h2>
             <p className="text-gray-600 mb-6">
-              Votre demande de compte grossiste a été envoyée avec succès. 
-              Notre équipe va examiner votre dossier et vous contacter sous 48h.
+              Votre demande d'ouverture de compte grossiste a été envoyée avec succès. 
+              <br />Notre équipe familiale québécoise va examiner votre dossier et vous contacter sous 24h.
+              <br />🐠 Merci de faire confiance à LARGUER LES AMAR !
             </p>
             <button
               onClick={() => onNavigate('login')}
@@ -119,9 +122,10 @@ const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
               <Fish className="h-10 w-10 text-emerald-600 mr-2" />
               <span className="text-2xl font-bold text-gray-900">LARGUER LES AMAR</span>
             </div>
-            <h2 className="text-xl font-semibold text-gray-700">Demande de compte grossiste</h2>
+            <h2 className="text-xl font-semibold text-gray-700">Demande d'ouverture de compte grossiste</h2>
             <p className="text-sm text-gray-500 mt-2">
-              Remplissez ce formulaire pour accéder aux tarifs professionnels
+              Remplissez ce formulaire pour accéder aux tarifs professionnels. 
+              <br />🍁 Entreprise familiale québécoise au service des professionnels de l'aquariophilie
             </p>
             
             {/* Bouton de test pour remplir automatiquement */}
@@ -129,20 +133,21 @@ const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
               type="button"
               onClick={() => setFormData({
                 firstName: 'Jean',
-                lastName: 'Dupont',
-                email: 'jean.dupont@testmagasin.fr',
-                company: 'Test Aquarium Store',
-                phone: '0123456789',
-                siret: '12345678901234',
-                address: '123 Rue de la Paix',
-                city: 'Paris',
-                postalCode: '75001',
+                lastName: 'Tremblay',
+                email: 'jean.tremblay@aquariumquebec.ca',
+                company: 'Aquarium Québec Inc.',
+                phone: '514-555-0123',
+                neq: '1234567890',
+                address: '123 Rue Sainte-Catherine',
+                city: 'Montréal',
+                province: 'QC',
+                postalCode: 'H3B 1A1',
                 password: 'test123',
                 confirmPassword: 'test123'
               })}
               className="text-xs text-blue-600 hover:text-blue-800 underline"
             >
-              🔧 Remplir avec des données de test
+              🔧 Remplir avec des données de test québécoises
             </button>
           </div>
 
@@ -201,7 +206,7 @@ const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
                     value={formData.email}
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
-                    placeholder="jean@petshop.fr"
+                    placeholder="jean@aquariumquebec.ca"
                   />
                 </div>
               </div>
@@ -225,21 +230,21 @@ const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
                     value={formData.company}
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
-                    placeholder="Pet Shop Paris"
+                    placeholder="Aquarium Québec Inc."
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Numéro SIRET*
+                    Numéro d'entreprise du Québec (NEQ)*
                   </label>
                   <input
                     type="text"
-                    name="siret"
+                    name="neq"
                     required
-                    value={formData.siret}
+                    value={formData.neq}
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
-                    placeholder="12345678901234"
+                    placeholder="1234567890"
                   />
                 </div>
                 <div>
@@ -253,7 +258,7 @@ const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
                     value={formData.phone}
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
-                    placeholder="01 23 45 67 89"
+                    placeholder="(514) 555-0123"
                   />
                 </div>
               </div>
@@ -274,10 +279,10 @@ const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
                     value={formData.address}
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
-                    placeholder="123 Rue de la Paix"
+                    placeholder="123 Rue Sainte-Catherine"
                   />
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Ville*
@@ -289,8 +294,34 @@ const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
                       value={formData.city}
                       onChange={handleChange}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
-                      placeholder="Paris"
+                      placeholder="Montréal"
                     />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Province*
+                    </label>
+                    <select
+                      name="province"
+                      required
+                      value={formData.province}
+                      onChange={(e) => setFormData(prev => ({ ...prev, province: e.target.value }))}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
+                    >
+                      <option value="QC">Québec</option>
+                      <option value="ON">Ontario</option>
+                      <option value="BC">Colombie-Britannique</option>
+                      <option value="AB">Alberta</option>
+                      <option value="MB">Manitoba</option>
+                      <option value="SK">Saskatchewan</option>
+                      <option value="NS">Nouvelle-Écosse</option>
+                      <option value="NB">Nouveau-Brunswick</option>
+                      <option value="PE">Île-du-Prince-Édouard</option>
+                      <option value="NL">Terre-Neuve-et-Labrador</option>
+                      <option value="YT">Yukon</option>
+                      <option value="NT">Territoires du Nord-Ouest</option>
+                      <option value="NU">Nunavut</option>
+                    </select>
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -303,7 +334,7 @@ const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
                       value={formData.postalCode}
                       onChange={handleChange}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
-                      placeholder="75001"
+                      placeholder="H3B 1A1"
                     />
                   </div>
                 </div>
