@@ -49,14 +49,18 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
 
   return (
     <div 
-      className="bg-white rounded-lg shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden cursor-pointer group"
+      className={`bg-white rounded-lg shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden cursor-pointer group ${
+        isOutOfStock ? 'opacity-75 ring-2 ring-red-200' : ''
+      }`}
       onClick={() => onViewDetails(product)}
     >
       <div className="relative">
         <img
           src={product.imageUrl || '/images/placeholder.jpg'}
           alt={product.name}
-          className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-300"
+          className={`w-full h-48 object-cover group-hover:scale-105 transition-transform duration-300 ${
+            isOutOfStock ? 'grayscale-[0.5]' : ''
+          }`}
         />
         
         {/* Status badges */}
@@ -68,8 +72,8 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
             </span>
           )}
           {isOutOfStock && (
-            <span className="flex items-center bg-red-500 text-white px-2 py-1 rounded text-xs">
-              Rupture
+            <span className="flex items-center bg-red-500 text-white px-2 py-1 rounded text-xs font-medium">
+              ❌ RUPTURE DE STOCK
             </span>
           )}
         </div>
@@ -81,9 +85,18 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
       </div>
 
       <div className="p-4">
-        <h3 className="font-semibold text-lg text-gray-900 mb-1">{product.name}</h3>
+        <h3 className={`font-semibold text-lg mb-1 ${
+          isOutOfStock ? 'text-gray-500' : 'text-gray-900'
+        }`}>
+          {product.name}
+          {isOutOfStock && <span className="text-red-500 ml-2 text-sm">(Indisponible)</span>}
+        </h3>
         
-        <p className="text-sm text-gray-600 mb-3 line-clamp-2">{product.description}</p>
+        <p className={`text-sm mb-3 line-clamp-2 ${
+          isOutOfStock ? 'text-gray-400' : 'text-gray-600'
+        }`}>
+          {product.description}
+        </p>
 
         <div className="flex items-center justify-between mb-3">
           <div>

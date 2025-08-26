@@ -1,11 +1,17 @@
-import React, { useState, useMemo } from 'react';
-import { Grid, List } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Grid, List, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Product, ProductCategory } from '../types';
 import { useProducts } from '../hooks/useProducts';
 import { useNotification } from '../hooks/useNotification';
 import ProductCard from './ProductCard';
 import ProductModal from './ProductModal';
 import NotificationContainer from './NotificationContainer';
+
+interface CatalogPageProps {
+  onNavigate: (page: string) => void;
+}
+
+const PRODUCTS_PER_PAGE = 24;
 
 interface CatalogPageProps {
   onNavigate: (page: string) => void;
@@ -20,6 +26,24 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
   const [sortBy, setSortBy] = useState<'name' | 'price' | 'stock'>('name');
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  
+  // Gérer la page actuelle avec les paramètres URL
+  const [currentPage, setCurrentPage] = useState(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const pageParam = urlParams.get('page');
+    return pageParam ? parseInt(pageParam, 10) : 1;
+  });
+
+  // Mettre à jour l'URL quand la page change
+  const updatePageInUrl = (page: number) => {
+    const url = new URL(window.location.href);
+    if (page === 1) {
+      url.searchParams.delete('page');
+    } else {
+      url.searchParams.set('page', page.toString());
+    }
+    window.history.pushState({}, '', url.toString());
+  };
 
   const handleAddToCartNotification = (productName: string, quantity: number) => {
     showNotification(
@@ -63,6 +87,11 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
     });
 
     filteredProducts.sort((a, b) => {
+      // Les produits en rupture de stock vont toujours en dernier
+      if (a.stock === 0 && b.stock > 0) return 1;
+      if (a.stock > 0 && b.stock === 0) return -1;
+      
+      // Si les deux ont du stock ou sont tous les deux en rupture, appliquer le tri normal
       switch (sortBy) {
         case 'price':
           return (a.wholesalePrice || a.price) - (b.wholesalePrice || b.price);
@@ -75,6 +104,38 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
 
     return filteredProducts;
   }, [products, searchTerm, selectedCategory, sortBy]);
+
+  // Pagination
+  const totalPages = Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE);
+  const startIndex = (currentPage - 1) * PRODUCTS_PER_PAGE;
+  const endIndex = startIndex + PRODUCTS_PER_PAGE;
+  const currentProducts = filteredProducts.slice(startIndex, endIndex);
+
+  // Reset à la page 1 quand les filtres changent
+  React.useEffect(() => {
+    setCurrentPage(1);
+    updatePageInUrl(1);
+  }, [searchTerm, selectedCategory, sortBy]);
+
+  // Écouter les changements d'URL (boutons précédent/suivant du navigateur)
+  useEffect(() => {
+    const handlePopState = () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const pageParam = urlParams.get('page');
+      const newPage = pageParam ? parseInt(pageParam, 10) : 1;
+      setCurrentPage(newPage);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+    updatePageInUrl(page);
+    // Scroll vers le haut quand on change de page
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // Gestion du loading et des erreurs
   if (loading) {
@@ -170,19 +231,37 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
           </div>
 
           {/* Results Info */}
-          <div className="mt-4 text-sm text-gray-600">
-            {filteredProducts.length} produit{filteredProducts.length > 1 ? 's' : ''} trouvé{filteredProducts.length > 1 ? 's' : ''}
+          <div className="mt-4 flex flex-col sm:flex-row justify-between items-start sm:items-center text-sm text-gray-600 gap-2">
+            <div>
+              {filteredProducts.length} produit{filteredProducts.length > 1 ? 's' : ''} trouvé{filteredProducts.length > 1 ? 's' : ''}
+              {totalPages > 1 && (
+                <span className="ml-2">
+                  • Page {currentPage} sur {totalPages}
+                  • Affichage de {startIndex + 1}-{Math.min(endIndex, filteredProducts.length)} sur {filteredProducts.length}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-4 text-xs">
+              <span className="flex items-center">
+                <div className="w-2 h-2 bg-green-500 rounded-full mr-1"></div>
+                {filteredProducts.filter(p => p.stock > 0).length} en stock
+              </span>
+              <span className="flex items-center">
+                <div className="w-2 h-2 bg-red-500 rounded-full mr-1"></div>
+                {filteredProducts.filter(p => p.stock === 0).length} rupture
+              </span>
+            </div>
           </div>
         </div>
 
         {/* Products Grid */}
-        {filteredProducts.length > 0 ? (
+        {currentProducts.length > 0 ? (
           <div className={`grid gap-6 ${
             viewMode === 'grid' 
               ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' 
               : 'grid-cols-1'
           }`}>
-            {filteredProducts.map(product => (
+            {currentProducts.map(product => (
               <ProductCard
                 key={product.id}
                 product={product}
@@ -195,6 +274,75 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
           <div className="text-center py-12">
             <div className="text-gray-400 text-lg mb-2">Aucun produit trouvé</div>
             <p className="text-gray-500">Essayez de modifier vos critères de recherche</p>
+          </div>
+        )}
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="mt-8 flex justify-center items-center space-x-4">
+            <button
+              onClick={() => handlePageChange(currentPage - 1)}
+              disabled={currentPage === 1}
+              className="flex items-center px-4 py-2 text-sm font-medium text-gray-500 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <ChevronLeft className="w-4 h-4 mr-1" />
+              Précédent
+            </button>
+
+            <div className="flex items-center space-x-2">
+              {Array.from({ length: totalPages }, (_, index) => {
+                const page = index + 1;
+                const isCurrentPage = page === currentPage;
+                
+                // Afficher seulement certaines pages pour éviter l'encombrement
+                if (totalPages <= 7) {
+                  // Si 7 pages ou moins, afficher toutes
+                  return (
+                    <button
+                      key={page}
+                      onClick={() => handlePageChange(page)}
+                      className={`px-3 py-2 text-sm font-medium rounded-lg ${
+                        isCurrentPage
+                          ? 'bg-blue-600 text-white'
+                          : 'text-gray-500 bg-white border border-gray-300 hover:bg-gray-50 hover:text-gray-700'
+                      }`}
+                    >
+                      {page}
+                    </button>
+                  );
+                } else {
+                  // Si plus de 7 pages, afficher avec ellipses
+                  if (page === 1 || page === totalPages || 
+                      (page >= currentPage - 1 && page <= currentPage + 1)) {
+                    return (
+                      <button
+                        key={page}
+                        onClick={() => handlePageChange(page)}
+                        className={`px-3 py-2 text-sm font-medium rounded-lg ${
+                          isCurrentPage
+                            ? 'bg-blue-600 text-white'
+                            : 'text-gray-500 bg-white border border-gray-300 hover:bg-gray-50 hover:text-gray-700'
+                        }`}
+                      >
+                        {page}
+                      </button>
+                    );
+                  } else if (page === currentPage - 2 || page === currentPage + 2) {
+                    return <span key={page} className="px-2 text-gray-400">...</span>;
+                  }
+                  return null;
+                }
+              })}
+            </div>
+
+            <button
+              onClick={() => handlePageChange(currentPage + 1)}
+              disabled={currentPage === totalPages}
+              className="flex items-center px-4 py-2 text-sm font-medium text-gray-500 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Suivant
+              <ChevronRight className="w-4 h-4 ml-1" />
+            </button>
           </div>
         )}
       </div>

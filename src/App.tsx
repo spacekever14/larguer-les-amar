@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import Header from './components/Header';
@@ -14,11 +14,40 @@ import { useAuth } from './context/AuthContext';
 type PageType = 'home' | 'catalog' | 'login' | 'register' | 'cart' | 'admin' | 'about' | 'profile' | 'orders' | 'checkout';
 
 const AppContent: React.FC = () => {
-  const [currentPage, setCurrentPage] = useState<PageType>('home');
+  // Déterminer la page actuelle à partir de l'URL
+  const getPageFromUrl = (): PageType => {
+    const path = window.location.pathname;
+    if (path === '/' || path === '/home') return 'home';
+    if (path === '/catalog') return 'catalog';
+    if (path === '/login') return 'login';
+    if (path === '/register') return 'register';
+    if (path === '/cart') return 'cart';
+    if (path === '/admin') return 'admin';
+    if (path === '/about') return 'about';
+    if (path === '/orders') return 'orders';
+    return 'home';
+  };
+
+  const [currentPage, setCurrentPage] = useState<PageType>(getPageFromUrl);
   const { user } = useAuth();
 
+  // Écouter les changements d'URL
+  useEffect(() => {
+    const handlePopState = () => {
+      setCurrentPage(getPageFromUrl());
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   const handleNavigate = (page: string) => {
-    setCurrentPage(page as PageType);
+    const newPage = page as PageType;
+    setCurrentPage(newPage);
+    
+    // Mettre à jour l'URL
+    const path = newPage === 'home' ? '/' : `/${newPage}`;
+    window.history.pushState({}, '', path);
   };
 
   const renderPage = () => {
