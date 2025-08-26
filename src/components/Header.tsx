@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Fish, ShoppingCart, User, Menu, X, Search } from 'lucide-react';
+import { ShoppingCart, User, Menu, X, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import Logo from './Logo';
 
 interface HeaderProps {
   onNavigate: (page: string) => void;
@@ -29,13 +30,13 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
   }
 
   return (
-    <header className="bg-slate-900 text-white shadow-lg">
+    <header className="bg-gradient-to-r from-primary-800 via-primary-700 to-primary-600 text-white shadow-xl">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           {/* Logo */}
           <div className="flex items-center cursor-pointer" onClick={() => onNavigate('home')}>
-            <Fish className="h-8 w-8 text-emerald-400 mr-2" />
-            <span className="text-xl font-bold">LARGUER LES AMAR</span>
+            <Logo size="sm" showText={false} className="mr-2" />
+            <span className="text-xl font-bold text-white">LARGUER LES AMAR</span>
           </div>
 
           {/* Desktop Navigation */}
@@ -44,10 +45,10 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
               <button
                 key={item.key}
                 onClick={() => onNavigate(item.key)}
-                className={`px-3 py-2 text-sm font-medium transition-colors ${
+                className={`px-3 py-2 text-sm font-medium transition-colors rounded-lg ${
                   currentPage === item.key
-                    ? 'text-emerald-400'
-                    : 'text-gray-300 hover:text-white'
+                    ? 'text-white bg-primary-600'
+                    : 'text-primary-100 hover:text-white hover:bg-primary-600'
                 }`}
               >
                 {item.name}
@@ -58,11 +59,11 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
           {/* Search Bar */}
           <div className="hidden md:flex flex-1 max-w-xs mx-8">
             <div className="relative w-full">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-primary-300" />
               <input
                 type="text"
                 placeholder="Rechercher des produits..."
-                className="w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                className="w-full pl-10 pr-4 py-2 bg-primary-800 border border-primary-600 rounded-lg text-white placeholder-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-400 focus:border-transparent"
               />
             </div>
           </div>
@@ -74,11 +75,11 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
                 {/* Cart */}
                 <button
                   onClick={() => onNavigate('cart')}
-                  className="relative p-2 text-gray-300 hover:text-white transition-colors"
+                  className="relative p-2 text-primary-200 hover:text-white transition-colors"
                 >
                   <ShoppingCart className="h-6 w-6" />
                   {getTotalItems() > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-emerald-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
+                    <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
                       {getTotalItems()}
                     </span>
                   )}
@@ -86,7 +87,7 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
 
                 {/* User Menu */}
                 <div className="relative group">
-                  <button className="flex items-center space-x-2 text-gray-300 hover:text-white transition-colors">
+                  <button className="flex items-center space-x-2 text-primary-200 hover:text-white transition-colors">
                     <User className="h-6 w-6" />
                     <span className="hidden md:inline text-sm">{user.name}</span>
                   </button>
@@ -114,7 +115,7 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
             ) : (
               <button
                 onClick={() => onNavigate('login')}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg transition-colors"
+                className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg transition-colors font-medium"
               >
                 Connexion
               </button>
@@ -123,7 +124,7 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
             {/* Mobile Menu Button */}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="md:hidden p-2 text-gray-300 hover:text-white"
+              className="md:hidden p-2 text-primary-200 hover:text-white"
             >
               {isMobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </button>
@@ -132,7 +133,7 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
 
         {/* Mobile Menu */}
         {isMobileMenuOpen && (
-          <div className="md:hidden bg-slate-800 rounded-lg mt-2 p-4">
+          <div className="md:hidden bg-primary-800 rounded-lg mt-2 p-4">
             {navigation.map((item) => (
               <button
                 key={item.key}
@@ -140,7 +141,7 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
                   onNavigate(item.key);
                   setIsMobileMenuOpen(false);
                 }}
-                className="block w-full text-left py-2 text-gray-300 hover:text-white"
+                className="block w-full text-left py-2 text-primary-200 hover:text-white"
               >
                 {item.name}
               </button>
@@ -151,7 +152,7 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
 
       {/* Validation Notice */}
       {user && !isValidatedCustomer && user.role !== 'admin' && (
-        <div className="bg-yellow-600 text-white px-4 py-2 text-center text-sm">
+        <div className="bg-gradient-to-r from-red-600 to-red-500 text-white px-4 py-2 text-center text-sm">
           ⚠️ Votre compte est en attente de validation. Les prix ne sont pas encore visibles.
         </div>
       )}

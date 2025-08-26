@@ -140,9 +140,9 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
   // Gestion du loading et des erreurs
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="min-h-screen bg-gradient-to-br from-primary-50 to-primary-100 flex items-center justify-center">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-emerald-600 mx-auto"></div>
+          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary-600 mx-auto"></div>
           <p className="mt-4 text-gray-600">Chargement des produits...</p>
         </div>
       </div>
@@ -151,12 +151,12 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="min-h-screen bg-gradient-to-br from-primary-50 to-primary-100 flex items-center justify-center">
         <div className="text-center">
           <p className="text-red-600 mb-4">{error}</p>
           <button 
             onClick={() => window.location.reload()} 
-            className="bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700"
+            className="bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700"
           >
             Réessayer
           </button>
@@ -166,7 +166,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gradient-to-br from-primary-50 to-primary-100">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Header */}
         <div className="mb-8">
@@ -283,7 +283,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
             <button
               onClick={() => handlePageChange(currentPage - 1)}
               disabled={currentPage === 1}
-              className="flex items-center px-4 py-2 text-sm font-medium text-gray-500 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center px-4 py-2 text-sm font-medium text-primary-600 bg-white border border-primary-300 rounded-lg hover:bg-primary-50 hover:text-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <ChevronLeft className="w-4 h-4 mr-1" />
               Précédent
@@ -303,8 +303,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
                       onClick={() => handlePageChange(page)}
                       className={`px-3 py-2 text-sm font-medium rounded-lg ${
                         isCurrentPage
-                          ? 'bg-blue-600 text-white'
-                          : 'text-gray-500 bg-white border border-gray-300 hover:bg-gray-50 hover:text-gray-700'
+                          ? 'bg-primary-600 text-white'
+                          : 'text-primary-600 bg-white border border-primary-300 hover:bg-primary-50 hover:text-primary-700'
                       }`}
                     >
                       {page}
@@ -320,8 +320,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
                         onClick={() => handlePageChange(page)}
                         className={`px-3 py-2 text-sm font-medium rounded-lg ${
                           isCurrentPage
-                            ? 'bg-blue-600 text-white'
-                            : 'text-gray-500 bg-white border border-gray-300 hover:bg-gray-50 hover:text-gray-700'
+                            ? 'bg-primary-600 text-white'
+                            : 'text-primary-600 bg-white border border-primary-300 hover:bg-primary-50 hover:text-primary-700'
                         }`}
                       >
                         {page}
@@ -338,7 +338,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
             <button
               onClick={() => handlePageChange(currentPage + 1)}
               disabled={currentPage === totalPages}
-              className="flex items-center px-4 py-2 text-sm font-medium text-gray-500 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center px-4 py-2 text-sm font-medium text-primary-600 bg-white border border-primary-300 rounded-lg hover:bg-primary-50 hover:text-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Suivant
               <ChevronRight className="w-4 h-4 ml-1" />

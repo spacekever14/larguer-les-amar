@@ -37,9 +37,9 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
 
   const getCategoryColor = (category: string) => {
     const colors = {
-      fish: 'bg-blue-100 text-blue-800',
+      fish: 'bg-primary-100 text-primary-800',
       plants: 'bg-green-100 text-green-800',
-      accessories: 'bg-purple-100 text-purple-800',
+      accessories: 'bg-blue-100 text-blue-800',
       food: 'bg-orange-100 text-orange-800',
       maintenance: 'bg-gray-100 text-gray-800',
       decoration: 'bg-pink-100 text-pink-800'
@@ -101,7 +101,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
         <div className="flex items-center justify-between mb-3">
           <div>
             {canViewPrice ? (
-              <span className="text-xl font-bold text-emerald-600">
+              <span className="text-xl font-bold text-primary-600">
                 {(product.price || 0).toFixed(2)} CAD
               </span>
             ) : (
@@ -134,7 +134,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
               className={`flex-1 px-4 py-2 rounded flex items-center justify-center transition-all duration-300 ${
                 isAdded 
                   ? 'bg-green-600 text-white' 
-                  : 'bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-400 text-white'
+                  : 'bg-primary-600 hover:bg-primary-700 disabled:bg-gray-400 text-white'
               }`}
             >
               {isAdded ? (
