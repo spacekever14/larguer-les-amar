@@ -1,0 +1,219 @@
+import React, { useState, useMemo } from 'react';
+import { Grid, List } from 'lucide-react';
+import { Product, ProductCategory } from '../types';
+import { useProducts } from '../hooks/useProducts';
+import { useNotification } from '../hooks/useNotification';
+import ProductCard from './ProductCard';
+import ProductModal from './ProductModal';
+import NotificationContainer from './NotificationContainer';
+
+interface CatalogPageProps {
+  onNavigate: (page: string) => void;
+}
+
+const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
+  const { products: apiProducts, loading, error } = useProducts();
+  const { notifications, showNotification, removeNotification } = useNotification();
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<ProductCategory | 'all'>('all');
+  const [sortBy, setSortBy] = useState<'name' | 'price' | 'stock'>('name');
+  const [showFilters, setShowFilters] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+
+  const handleAddToCartNotification = (productName: string, quantity: number) => {
+    showNotification(
+      `${productName} (${quantity} unité${quantity > 1 ? 's' : ''}) ajouté au panier avec succès !`,
+      'success',
+      3000
+    );
+  };
+
+  // Convertir les produits de l'API au format attendu par l'interface
+  const products: Product[] = useMemo(() => {
+    return apiProducts.map(apiProduct => ({
+      id: apiProduct.id,
+      name: apiProduct.name,
+      category: apiProduct.category,
+      description: apiProduct.description,
+      imageUrl: apiProduct.imageUrl || '/images/placeholder.jpg',
+      price: apiProduct.price,
+      wholesalePrice: apiProduct.wholesalePrice,
+      stock: apiProduct.stock,
+      minOrder: apiProduct.minOrder,
+      lowStockThreshold: 5
+    }));
+  }, [apiProducts]);
+
+  const categories = [
+    { key: 'all', name: 'Tous les produits' },
+    { key: 'fish', name: 'Poissons' },
+    { key: 'plants', name: 'Plantes' },
+    { key: 'accessories', name: 'Accessoires' },
+    { key: 'food', name: 'Nourriture' },
+    { key: 'maintenance', name: 'Maintenance' },
+    { key: 'decoration', name: 'Décoration' }
+  ];
+
+  const filteredProducts = useMemo(() => {
+    let filteredProducts = products.filter(product => {
+      if (selectedCategory !== 'all' && product.category !== selectedCategory) return false;
+      if (searchTerm && !product.name.toLowerCase().includes(searchTerm.toLowerCase())) return false;
+      return true;
+    });
+
+    filteredProducts.sort((a, b) => {
+      switch (sortBy) {
+        case 'price':
+          return (a.wholesalePrice || a.price) - (b.wholesalePrice || b.price);
+        case 'stock':
+          return b.stock - a.stock;
+        default:
+          return a.name.localeCompare(b.name);
+      }
+    });
+
+    return filteredProducts;
+  }, [products, searchTerm, selectedCategory, sortBy]);
+
+  // Gestion du loading et des erreurs
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-emerald-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Chargement des produits...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-600 mb-4">{error}</p>
+          <button 
+            onClick={() => window.location.reload()} 
+            className="bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700"
+          >
+            Réessayer
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Catalogue Produits</h1>
+          <p className="text-gray-600">Découvrez notre sélection de produits professionnels</p>
+        </div>
+
+        {/* Filters and Search */}
+        <div className="bg-white rounded-lg shadow-sm p-6 mb-8">
+          <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+            {/* Search */}
+            <div className="flex-1 max-w-md">
+              <input
+                type="text"
+                placeholder="Rechercher par nom ou nom scientifique..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400 focus:border-transparent"
+              />
+            </div>
+
+            {/* Controls */}
+            <div className="flex items-center gap-4 flex-wrap">
+              {/* Category Filter */}
+              <select
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value as ProductCategory | 'all')}
+                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
+              >
+                {categories.map(cat => (
+                  <option key={cat.key} value={cat.key}>{cat.name}</option>
+                ))}
+              </select>
+
+              {/* Sort */}
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'name' | 'price' | 'stock')}
+                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
+              >
+                <option value="name">Trier par nom</option>
+                <option value="price">Trier par prix</option>
+                <option value="stock">Trier par stock</option>
+              </select>
+
+              {/* View Mode */}
+              <div className="flex bg-gray-100 rounded-lg p-1">
+                <button
+                  onClick={() => setViewMode('grid')}
+                  className={`p-2 rounded ${viewMode === 'grid' ? 'bg-white shadow' : ''}`}
+                >
+                  <Grid className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => setViewMode('list')}
+                  className={`p-2 rounded ${viewMode === 'list' ? 'bg-white shadow' : ''}`}
+                >
+                  <List className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Results Info */}
+          <div className="mt-4 text-sm text-gray-600">
+            {filteredProducts.length} produit{filteredProducts.length > 1 ? 's' : ''} trouvé{filteredProducts.length > 1 ? 's' : ''}
+          </div>
+        </div>
+
+        {/* Products Grid */}
+        {filteredProducts.length > 0 ? (
+          <div className={`grid gap-6 ${
+            viewMode === 'grid' 
+              ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' 
+              : 'grid-cols-1'
+          }`}>
+            {filteredProducts.map(product => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                onViewDetails={setSelectedProduct}
+                onAddToCart={handleAddToCartNotification}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-12">
+            <div className="text-gray-400 text-lg mb-2">Aucun produit trouvé</div>
+            <p className="text-gray-500">Essayez de modifier vos critères de recherche</p>
+          </div>
+        )}
+      </div>
+
+      {/* Product Modal */}
+      {selectedProduct && (
+        <ProductModal
+          product={selectedProduct}
+          onClose={() => setSelectedProduct(null)}
+        />
+      )}
+
+      {/* Notifications */}
+      <NotificationContainer
+        notifications={notifications}
+        onRemove={removeNotification}
+      />
+    </div>
+  );
+};
+
+export default CatalogPage;

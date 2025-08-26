@@ -1,0 +1,592 @@
+const express = require('express');
+const sqlite3 = require('sqlite3').verbose();
+const cors = require('cors');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+require('dotenv').config();
+
+const app = express();
+const PORT = process.env.PORT || 3001;
+const JWT_SECRET = process.env.JWT_SECRET || 'larguer-les-amar-secret-key';
+
+// Middleware
+app.use(cors());
+app.use(express.json());
+
+// Initialiser la base de données SQLite
+const db = new sqlite3.Database('./database.sqlite', (err) => {
+  if (err) {
+    console.error('Erreur lors de l\'ouverture de la base de données:', err);
+  } else {
+    console.log('✅ Connecté à la base de données SQLite');
+  }
+});
+
+// Créer les tables
+db.serialize(() => {
+  // Table des utilisateurs
+  db.run(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT UNIQUE NOT NULL,
+      password TEXT NOT NULL,
+      firstName TEXT NOT NULL,
+      lastName TEXT NOT NULL,
+      company TEXT NOT NULL,
+      phone TEXT,
+      siret TEXT,
+      address TEXT,
+      city TEXT,
+      postalCode TEXT,
+      role TEXT DEFAULT 'customer',
+      isValidated BOOLEAN DEFAULT FALSE,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // Table des produits
+  db.run(`
+    CREATE TABLE IF NOT EXISTS products (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      description TEXT,
+      price REAL NOT NULL,
+      wholesalePrice REAL NOT NULL,
+      category TEXT NOT NULL,
+      imageUrl TEXT,
+      stock INTEGER DEFAULT 0,
+      minOrder INTEGER DEFAULT 1,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // Table des commandes
+  db.run(`
+    CREATE TABLE IF NOT EXISTS orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      userId INTEGER NOT NULL,
+      status TEXT DEFAULT 'pending',
+      total REAL NOT NULL,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (userId) REFERENCES users (id)
+    )
+  `);
+
+  // Table des items de commande
+  db.run(`
+    CREATE TABLE IF NOT EXISTS order_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      orderId INTEGER NOT NULL,
+      productId INTEGER NOT NULL,
+      quantity INTEGER NOT NULL,
+      price REAL NOT NULL,
+      FOREIGN KEY (orderId) REFERENCES orders (id),
+      FOREIGN KEY (productId) REFERENCES products (id)
+    )
+  `);
+
+  // Insérer un utilisateur admin par défaut
+  const adminEmail = 'admin@larguerlesamar.com';
+  const adminPassword = 'admin123';
+  
+  db.get('SELECT * FROM users WHERE email = ?', [adminEmail], (err, row) => {
+    if (!row) {
+      bcrypt.hash(adminPassword, 10, (err, hash) => {
+        if (!err) {
+          db.run(`
+            INSERT INTO users (email, password, firstName, lastName, company, role, isValidated)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+          `, [adminEmail, hash, 'Admin', 'LARGUER LES AMAR', 'LARGUER LES AMAR', 'admin', true]);
+          console.log('✅ Utilisateur admin créé:', adminEmail, '/', adminPassword);
+        }
+      });
+    }
+  });
+
+  // Insérer quelques produits de démonstration
+  const sampleProducts = [
+    {
+      name: 'Poisson Rouge Premium',
+      description: 'Poisson rouge de qualité supérieure, élevé en pisciculture française',
+      price: 15.99,
+      wholesalePrice: 8.99,
+      category: 'Poissons d\'eau douce',
+      imageUrl: '/images/poisson-rouge.jpg',
+      stock: 50,
+      minOrder: 5
+    },
+    {
+      name: 'Néon Bleu',
+      description: 'Paracheirodon innesi, parfait pour aquarium communautaire',
+      price: 4.99,
+      wholesalePrice: 2.99,
+      category: 'Poissons d\'eau douce',
+      imageUrl: '/images/neon-bleu.jpg',
+      stock: 100,
+      minOrder: 10
+    },
+    {
+      name: 'Guppy Multicolore',
+      description: 'Poecilia reticulata, variété multicolore',
+      price: 8.99,
+      wholesalePrice: 4.99,
+      category: 'Poissons d\'eau douce',
+      imageUrl: '/images/guppy.jpg',
+      stock: 75,
+      minOrder: 6
+    },
+    {
+      name: 'Filtre Externe 1000L/h',
+      description: 'Filtre externe haute performance pour aquarium jusqu\'à 300L',
+      price: 89.99,
+      wholesalePrice: 54.99,
+      category: 'Filtration',
+      imageUrl: '/images/filtre.jpg',
+      stock: 20,
+      minOrder: 1
+    },
+    {
+      name: 'Éclairage LED Aquarium',
+      description: 'Rampe LED full spectrum 60cm, parfaite pour plantes aquatiques',
+      price: 129.99,
+      wholesalePrice: 79.99,
+      category: 'Éclairage',
+      imageUrl: '/images/led.jpg',
+      stock: 15,
+      minOrder: 1
+    }
+  ];
+
+  db.get('SELECT COUNT(*) as count FROM products', (err, row) => {
+    if (!err && row.count === 0) {
+      sampleProducts.forEach(product => {
+        db.run(`
+          INSERT INTO products (name, description, price, wholesalePrice, category, imageUrl, stock, minOrder)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `, [product.name, product.description, product.price, product.wholesalePrice, 
+            product.category, product.imageUrl, product.stock, product.minOrder]);
+      });
+      console.log('✅ Produits de démonstration ajoutés');
+    }
+  });
+});
+
+// Middleware d'authentification
+const authenticateToken = (req, res, next) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+
+  if (!token) {
+    return res.status(401).json({ error: 'Token d\'accès requis' });
+  }
+
+  jwt.verify(token, JWT_SECRET, (err, user) => {
+    if (err) {
+      return res.status(403).json({ error: 'Token invalide' });
+    }
+    req.user = user;
+    next();
+  });
+};
+
+// Routes d'authentification
+app.post('/api/register', async (req, res) => {
+  try {
+    const { email, password, firstName, lastName, company, phone, siret, address, city, postalCode } = req.body;
+    
+    // Vérifier si l'utilisateur existe déjà
+    db.get('SELECT * FROM users WHERE email = ?', [email], async (err, row) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur serveur' });
+      }
+      
+      if (row) {
+        return res.status(400).json({ error: 'Un compte avec cet email existe déjà' });
+      }
+
+      // Hasher le mot de passe
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      // Insérer le nouvel utilisateur
+      db.run(`
+        INSERT INTO users (email, password, firstName, lastName, company, phone, siret, address, city, postalCode)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [email, hashedPassword, firstName, lastName, company, phone, siret, address, city, postalCode], 
+      function(err) {
+        if (err) {
+          return res.status(500).json({ error: 'Erreur lors de la création du compte' });
+        }
+
+        res.status(201).json({ 
+          message: 'Compte créé avec succès. En attente de validation.',
+          userId: this.lastID 
+        });
+      });
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+app.post('/api/login', (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    db.get('SELECT * FROM users WHERE email = ?', [email], async (err, user) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur serveur' });
+      }
+
+      if (!user) {
+        return res.status(401).json({ error: 'Email ou mot de passe incorrect' });
+      }
+
+      const isValidPassword = await bcrypt.compare(password, user.password);
+      if (!isValidPassword) {
+        return res.status(401).json({ error: 'Email ou mot de passe incorrect' });
+      }
+
+      const token = jwt.sign(
+        { userId: user.id, email: user.email, role: user.role },
+        JWT_SECRET,
+        { expiresIn: '24h' }
+      );
+
+      res.json({
+        token,
+        user: {
+          id: user.id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          company: user.company,
+          role: user.role,
+          isValidated: user.isValidated
+        }
+      });
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Routes des produits
+app.get('/api/products', authenticateToken, (req, res) => {
+  db.all('SELECT * FROM products ORDER BY category, name', (err, products) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la récupération des produits' });
+    }
+    res.json(products);
+  });
+});
+
+app.get('/api/products/:id', authenticateToken, (req, res) => {
+  db.get('SELECT * FROM products WHERE id = ?', [req.params.id], (err, product) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur serveur' });
+    }
+    if (!product) {
+      return res.status(404).json({ error: 'Produit non trouvé' });
+    }
+    res.json(product);
+  });
+});
+
+// Créer un nouveau produit (admin seulement)
+app.post('/api/products', authenticateToken, (req, res) => {
+  // Vérifier si l'utilisateur est admin
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const { name, description, price, stock, lowStockThreshold, category, imageUrl } = req.body;
+  
+  db.run(`
+    INSERT INTO products (name, description, price, wholesalePrice, category, imageUrl, stock, minOrder)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `, [name, description, price, price * 0.6, category, imageUrl || '', stock, lowStockThreshold || 1], function(err) {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la création du produit' });
+    }
+    
+    // Retourner le produit créé
+    db.get('SELECT * FROM products WHERE id = ?', [this.lastID], (err, product) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur serveur' });
+      }
+      res.status(201).json(product);
+    });
+  });
+});
+
+// Modifier un produit (admin seulement)
+app.put('/api/products/:id', authenticateToken, (req, res) => {
+  // Vérifier si l'utilisateur est admin
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const productId = req.params.id;
+  const updates = req.body;
+  
+  // Construire la requête dynamiquement
+  const fields = [];
+  const values = [];
+  
+  if (updates.name !== undefined) {
+    fields.push('name = ?');
+    values.push(updates.name);
+  }
+  if (updates.description !== undefined) {
+    fields.push('description = ?');
+    values.push(updates.description);
+  }
+  if (updates.price !== undefined) {
+    fields.push('price = ?');
+    values.push(updates.price);
+  }
+  if (updates.stock !== undefined) {
+    fields.push('stock = ?');
+    values.push(updates.stock);
+  }
+  if (updates.category !== undefined) {
+    fields.push('category = ?');
+    values.push(updates.category);
+  }
+  if (updates.imageUrl !== undefined) {
+    fields.push('imageUrl = ?');
+    values.push(updates.imageUrl);
+  }
+  
+  if (fields.length === 0) {
+    return res.status(400).json({ error: 'Aucune donnée à modifier' });
+  }
+  
+  values.push(productId);
+  
+  db.run(`UPDATE products SET ${fields.join(', ')} WHERE id = ?`, values, function(err) {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la modification du produit' });
+    }
+    
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Produit non trouvé' });
+    }
+    
+    // Retourner le produit modifié
+    db.get('SELECT * FROM products WHERE id = ?', [productId], (err, product) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur serveur' });
+      }
+      res.json(product);
+    });
+  });
+});
+
+// Supprimer un produit (admin seulement)
+app.delete('/api/products/:id', authenticateToken, (req, res) => {
+  // Vérifier si l'utilisateur est admin
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const productId = req.params.id;
+  
+  db.run('DELETE FROM products WHERE id = ?', [productId], function(err) {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la suppression du produit' });
+    }
+    
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Produit non trouvé' });
+    }
+    
+    res.json({ message: 'Produit supprimé avec succès' });
+  });
+});
+
+// Routes des commandes
+app.post('/api/orders', authenticateToken, (req, res) => {
+  try {
+    const { items, total } = req.body;
+    const userId = req.user.userId;
+
+    // Vérifier que l'utilisateur est validé
+    db.get('SELECT isValidated FROM users WHERE id = ?', [userId], (err, user) => {
+      if (err || !user || !user.isValidated) {
+        return res.status(403).json({ error: 'Compte non validé pour passer commande' });
+      }
+
+      // Créer la commande
+      db.run('INSERT INTO orders (userId, total) VALUES (?, ?)', [userId, total], function(err) {
+        if (err) {
+          return res.status(500).json({ error: 'Erreur lors de la création de la commande' });
+        }
+
+        const orderId = this.lastID;
+
+        // Ajouter les items de la commande
+        const stmt = db.prepare('INSERT INTO order_items (orderId, productId, quantity, price) VALUES (?, ?, ?, ?)');
+        
+        items.forEach(item => {
+          stmt.run([orderId, item.productId, item.quantity, item.price]);
+        });
+        
+        stmt.finalize();
+
+        res.status(201).json({ 
+          message: 'Commande créée avec succès',
+          orderId: orderId 
+        });
+      });
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+app.get('/api/orders', authenticateToken, (req, res) => {
+  const userId = req.user.userId;
+  
+  db.all(`
+    SELECT o.*, oi.productId, oi.quantity, oi.price as itemPrice, p.name as productName
+    FROM orders o
+    LEFT JOIN order_items oi ON o.id = oi.orderId
+    LEFT JOIN products p ON oi.productId = p.id
+    WHERE o.userId = ?
+    ORDER BY o.createdAt DESC
+  `, [userId], (err, rows) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la récupération des commandes' });
+    }
+
+    // Grouper les items par commande
+    const ordersMap = {};
+    rows.forEach(row => {
+      if (!ordersMap[row.id]) {
+        ordersMap[row.id] = {
+          id: row.id,
+          status: row.status,
+          total: row.total,
+          createdAt: row.createdAt,
+          items: []
+        };
+      }
+      
+      if (row.productId) {
+        ordersMap[row.id].items.push({
+          productId: row.productId,
+          productName: row.productName,
+          quantity: row.quantity,
+          price: row.itemPrice
+        });
+      }
+    });
+
+    res.json(Object.values(ordersMap));
+  });
+});
+
+// Routes admin
+app.get('/api/admin/users', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès interdit' });
+  }
+
+  db.all('SELECT id, email, firstName, lastName, company, role, isValidated, createdAt FROM users ORDER BY createdAt DESC', (err, users) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur serveur' });
+    }
+    res.json(users);
+  });
+});
+
+app.put('/api/admin/users/:id/validate', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès interdit' });
+  }
+
+  db.run('UPDATE users SET isValidated = TRUE WHERE id = ?', [req.params.id], function(err) {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur serveur' });
+    }
+    
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Utilisateur non trouvé' });
+    }
+
+    res.json({ message: 'Utilisateur validé avec succès' });
+  });
+});
+
+app.get('/api/admin/orders', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès interdit' });
+  }
+
+  db.all(`
+    SELECT o.*, u.firstName, u.lastName, u.company,
+           oi.productId, oi.quantity, oi.price as itemPrice, p.name as productName
+    FROM orders o
+    JOIN users u ON o.userId = u.id
+    LEFT JOIN order_items oi ON o.id = oi.orderId
+    LEFT JOIN products p ON oi.productId = p.id
+    ORDER BY o.createdAt DESC
+  `, (err, rows) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur serveur' });
+    }
+
+    // Grouper les items par commande
+    const ordersMap = {};
+    rows.forEach(row => {
+      if (!ordersMap[row.id]) {
+        ordersMap[row.id] = {
+          id: row.id,
+          status: row.status,
+          total: row.total,
+          createdAt: row.createdAt,
+          customer: {
+            firstName: row.firstName,
+            lastName: row.lastName,
+            company: row.company
+          },
+          items: []
+        };
+      }
+      
+      if (row.productId) {
+        ordersMap[row.id].items.push({
+          productId: row.productId,
+          productName: row.productName,
+          quantity: row.quantity,
+          price: row.itemPrice
+        });
+      }
+    });
+
+    res.json(Object.values(ordersMap));
+  });
+});
+
+// Route de test
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'OK', message: 'API LARGUER LES AMAR fonctionnelle' });
+});
+
+// Démarrer le serveur
+app.listen(PORT, () => {
+  console.log(`🚀 Serveur backend démarré sur http://localhost:${PORT}`);
+  console.log(`📊 Base de données SQLite initialisée`);
+});
+
+// Fermer la base de données à l'arrêt du serveur
+process.on('SIGINT', () => {
+  db.close((err) => {
+    if (err) {
+      console.error(err.message);
+    }
+    console.log('Base de données fermée.');
+    process.exit(0);
+  });
+});
