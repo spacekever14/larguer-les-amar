@@ -97,12 +97,40 @@ db.serialize(() => {
       price REAL NOT NULL,
       wholesalePrice REAL NOT NULL,
       category TEXT NOT NULL,
+      customCategoryId TEXT,
+      subcategory TEXT,
+      fishSize TEXT,
       imageUrl TEXT,
+  images TEXT,
+  lowStockThreshold INTEGER DEFAULT 10,
+  status TEXT DEFAULT 'active',
+  sku TEXT,
+  supplier TEXT,
+  supplierPrice REAL,
+  margin REAL,
+  featured INTEGER DEFAULT 0,
+  tags TEXT,
+  slug TEXT,
       stock INTEGER DEFAULT 0,
       minOrder INTEGER DEFAULT 1,
       createdAt DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
+
+  // Ajouter les nouvelles colonnes si elles n'existent pas déjà
+  db.run(`ALTER TABLE products ADD COLUMN customCategoryId TEXT`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN subcategory TEXT`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN fishSize TEXT`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN images TEXT`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN lowStockThreshold INTEGER`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN status TEXT`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN sku TEXT`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN supplier TEXT`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN supplierPrice REAL`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN margin REAL`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN featured INTEGER`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN tags TEXT`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN slug TEXT`, () => {});
 
   // Table des commandes
   db.run(`
@@ -320,7 +348,15 @@ app.get('/api/products', authenticateToken, (req, res) => {
     if (err) {
       return res.status(500).json({ error: 'Erreur lors de la récupération des produits' });
     }
-    res.json(products);
+    // Parser le champ images JSON si présent
+    const parsed = products.map(p => {
+      const clone = { ...p };
+      clone.images = p.images ? (() => { try { return JSON.parse(p.images); } catch { return []; } })() : [];
+      clone.tags = p.tags ? (() => { try { return JSON.parse(p.tags); } catch { return []; } })() : [];
+      clone.featured = !!p.featured;
+      return clone;
+    });
+    res.json(parsed);
   });
 });
 
@@ -332,6 +368,15 @@ app.get('/api/products/:id', authenticateToken, (req, res) => {
     if (!product) {
       return res.status(404).json({ error: 'Produit non trouvé' });
     }
+    if (product.images) {
+      try { product.images = JSON.parse(product.images); } catch { product.images = []; }
+    } else {
+      product.images = [];
+    }
+    if (product.tags) {
+      try { product.tags = JSON.parse(product.tags); } catch { product.tags = []; }
+    } else { product.tags = []; }
+    product.featured = !!product.featured;
     res.json(product);
   });
 });
@@ -343,13 +388,67 @@ app.post('/api/products', authenticateToken, (req, res) => {
     return res.status(403).json({ error: 'Accès refusé' });
   }
 
-  const { name, description, price, stock, lowStockThreshold, category, imageUrl } = req.body;
+  const { 
+    name, 
+    description, 
+    price, 
+    stock, 
+  lowStockThreshold: bodyLowStockThreshold,
+    category, 
+    customCategoryId,
+    subcategory,
+    fishSize,
+    imageUrl,
+    images,
+    lowStockThreshold,
+    status,
+    sku,
+    supplier,
+    supplierPrice,
+    featured,
+    tags,
+    slug
+  } = req.body;
+
+  const DEFAULT_LOGO = '/images/larguer-les-amar-logo.png';
+
+  // Validation simple
+  if (!name || typeof name !== 'string' || name.trim().length === 0) {
+    return res.status(400).json({ error: 'Nom requis' });
+  }
+  if (price === undefined || price === null || isNaN(price)) {
+    return res.status(400).json({ error: 'Prix requis' });
+  }
+  const safeSlug = slug || name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   
   db.run(`
-    INSERT INTO products (name, description, price, wholesalePrice, category, imageUrl, stock, minOrder)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `, [name, description, price, price * 0.6, category, imageUrl || '', stock, lowStockThreshold || 1], function(err) {
+    INSERT INTO products (name, description, price, wholesalePrice, category, customCategoryId, subcategory, fishSize, imageUrl, images, lowStockThreshold, status, sku, supplier, supplierPrice, margin, featured, tags, slug, stock, minOrder)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `, [
+    name, 
+    description, 
+    price, 
+    price * 0.6, 
+    category, 
+    customCategoryId || null,
+    subcategory || null,
+    fishSize || null,
+  imageUrl && imageUrl.trim() !== '' ? imageUrl : DEFAULT_LOGO, 
+  Array.isArray(images) ? JSON.stringify(images.length ? images : [ (imageUrl && imageUrl.trim() !== '' ? imageUrl : DEFAULT_LOGO) ]) : JSON.stringify(imageUrl ? [imageUrl] : [DEFAULT_LOGO]),
+  bodyLowStockThreshold || 10,
+    status || 'active',
+    sku || null,
+    supplier || null,
+    supplierPrice || null,
+    (price && supplierPrice) ? ((price - supplierPrice)/price) : null,
+    featured ? 1 : 0,
+    Array.isArray(tags) ? JSON.stringify(tags) : JSON.stringify([]),
+    safeSlug,
+  stock, 
+  bodyLowStockThreshold || 1
+  ], function(err) {
     if (err) {
+      console.error('Erreur lors de la création du produit:', err);
       return res.status(500).json({ error: 'Erreur lors de la création du produit' });
     }
     
@@ -358,6 +457,11 @@ app.post('/api/products', authenticateToken, (req, res) => {
       if (err) {
         return res.status(500).json({ error: 'Erreur serveur' });
       }
+      if (product.images) {
+        try { product.images = JSON.parse(product.images); } catch { product.images = []; }
+      } else { product.images = []; }
+      if (product.tags) { try { product.tags = JSON.parse(product.tags); } catch { product.tags = []; } } else { product.tags = []; }
+      product.featured = !!product.featured;
       res.status(201).json(product);
     });
   });
@@ -397,10 +501,47 @@ app.put('/api/products/:id', authenticateToken, (req, res) => {
     fields.push('category = ?');
     values.push(updates.category);
   }
-  if (updates.imageUrl !== undefined) {
-    fields.push('imageUrl = ?');
-    values.push(updates.imageUrl);
+  if (updates.customCategoryId !== undefined) {
+    fields.push('customCategoryId = ?');
+    values.push(updates.customCategoryId);
   }
+  if (updates.subcategory !== undefined) {
+    fields.push('subcategory = ?');
+    values.push(updates.subcategory);
+  }
+  if (updates.fishSize !== undefined) {
+    fields.push('fishSize = ?');
+    values.push(updates.fishSize);
+  }
+  const DEFAULT_LOGO = '/images/larguer-les-amar-logo.png';
+  if (updates.imageUrl !== undefined) {
+    const finalUrl = updates.imageUrl && updates.imageUrl.trim() !== '' ? updates.imageUrl : DEFAULT_LOGO;
+    fields.push('imageUrl = ?');
+    values.push(finalUrl);
+    // If images not explicitly sent, also set images to include at least the logo if empty
+    if (updates.images === undefined) {
+      fields.push('images = ?');
+      values.push(JSON.stringify([finalUrl]));
+    }
+  }
+  if (updates.images !== undefined) {
+    let imgs = Array.isArray(updates.images) ? updates.images : [];
+    if (!imgs.length) {
+      // Ensure at least logo
+      imgs = [ (updates.imageUrl && updates.imageUrl.trim() !== '' ? updates.imageUrl : DEFAULT_LOGO) ];
+    }
+    fields.push('images = ?');
+    values.push(JSON.stringify(imgs));
+  }
+  if (updates.lowStockThreshold !== undefined) { fields.push('lowStockThreshold = ?'); values.push(updates.lowStockThreshold); }
+  if (updates.status !== undefined) { fields.push('status = ?'); values.push(updates.status); }
+  if (updates.sku !== undefined) { fields.push('sku = ?'); values.push(updates.sku); }
+  if (updates.supplier !== undefined) { fields.push('supplier = ?'); values.push(updates.supplier); }
+  if (updates.supplierPrice !== undefined) { fields.push('supplierPrice = ?'); values.push(updates.supplierPrice); }
+  if (updates.margin !== undefined) { fields.push('margin = ?'); values.push(updates.margin); }
+  if (updates.featured !== undefined) { fields.push('featured = ?'); values.push(updates.featured ? 1 : 0); }
+  if (updates.tags !== undefined) { fields.push('tags = ?'); values.push(Array.isArray(updates.tags) ? JSON.stringify(updates.tags) : JSON.stringify([])); }
+  if (updates.slug !== undefined) { fields.push('slug = ?'); values.push(updates.slug); }
   
   if (fields.length === 0) {
     return res.status(400).json({ error: 'Aucune donnée à modifier' });
@@ -422,6 +563,17 @@ app.put('/api/products/:id', authenticateToken, (req, res) => {
       if (err) {
         return res.status(500).json({ error: 'Erreur serveur' });
       }
+      if (product.images) {
+        try { product.images = JSON.parse(product.images); } catch { product.images = []; }
+      } else { product.images = []; }
+      if (!product.imageUrl || product.imageUrl.trim() === '') {
+        product.imageUrl = DEFAULT_LOGO;
+      }
+      if (!product.images.length) {
+        product.images = [product.imageUrl];
+      }
+      if (product.tags) { try { product.tags = JSON.parse(product.tags); } catch { product.tags = []; } } else { product.tags = []; }
+      product.featured = !!product.featured;
       res.json(product);
     });
   });
@@ -448,6 +600,22 @@ app.delete('/api/products/:id', authenticateToken, (req, res) => {
     res.json({ message: 'Produit supprimé avec succès' });
   });
 });
+
+  // Supprimer tous les produits (admin seulement)
+  app.delete('/api/products', authenticateToken, (req, res) => {
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Accès refusé' });
+    }
+    db.run('DELETE FROM products', function(err) {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur lors de la suppression des produits' });
+      }
+      // Réinitialiser l'autoincrément (facultatif)
+      db.run("DELETE FROM sqlite_sequence WHERE name='products'", () => {
+        res.json({ message: 'Tous les produits ont été supprimés', deleted: this.changes });
+      });
+    });
+  });
 
 // Routes des commandes
 app.post('/api/orders', authenticateToken, (req, res) => {

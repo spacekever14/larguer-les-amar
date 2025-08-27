@@ -1,0 +1,37 @@
+
+<svg width="400" height="400" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="grad-Nourriture" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#f39c1220;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#f39c1240;stop-opacity:1" />
+    </linearGradient>
+    <pattern id="dots" patternUnits="userSpaceOnUse" width="20" height="20">
+      <circle cx="10" cy="10" r="1" fill="#f39c1210"/>
+    </pattern>
+  </defs>
+  
+  <!-- Fond avec dégradé -->
+  <rect width="400" height="400" fill="url(#grad-Nourriture)" rx="10"/>
+  
+  <!-- Pattern de points -->
+  <rect width="400" height="400" fill="url(#dots)" opacity="0.3"/>
+  
+  <!-- Bordure -->
+  <rect x="2" y="2" width="396" height="396" fill="none" stroke="#f39c12" stroke-width="3" rx="8"/>
+  
+  <!-- Zone pour le logo (placeholder) -->
+  <rect x="120" y="60" width="160" height="100" fill="#f39c1230" rx="10" stroke="#f39c12" stroke-width="2" stroke-dasharray="5,5"/>
+  <text x="200" y="120" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" fill="#f39c1280">LOGO</text>
+  
+  <!-- Icône de catégorie -->
+  <text x="200" y="240" text-anchor="middle" font-family="Arial, sans-serif" font-size="60">🍽️</text>
+  
+  <!-- Nom de catégorie -->
+  <text x="200" y="300" text-anchor="middle" font-family="Arial, sans-serif" font-size="24" font-weight="bold" fill="#2c3e50">Nourriture</text>
+  
+  <!-- Sous-titre -->
+  <text x="200" y="340" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" fill="#7f8c8d">Image à venir</text>
+  
+  <!-- Watermark -->
+  <text x="200" y="380" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#bdc3c7">Larguer les Amar</text>
+</svg>

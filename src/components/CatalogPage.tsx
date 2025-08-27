@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Grid, List, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Product, ProductCategory } from '../types';
+import { Product } from '../types';
 import { useProducts } from '../hooks/useProducts';
 import { useNotification } from '../hooks/useNotification';
 import ProductCard from './ProductCard';
@@ -13,18 +13,16 @@ interface CatalogPageProps {
 
 const PRODUCTS_PER_PAGE = 24;
 
-interface CatalogPageProps {
-  onNavigate: (page: string) => void;
-}
+// Extend Product with legacy category support (optional) for catalog filtering
+type CatalogProduct = Product & { category?: string };
 
-const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
+const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate }) => {
   const { products: apiProducts, loading, error } = useProducts();
   const { notifications, showNotification, removeNotification } = useNotification();
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<ProductCategory | 'all'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string | 'all'>('all');
   const [sortBy, setSortBy] = useState<'name' | 'price' | 'stock'>('name');
-  const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   
   // Gérer la page actuelle avec les paramètres URL
@@ -54,19 +52,25 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
   };
 
   // Convertir les produits de l'API au format attendu par l'interface
-  const products: Product[] = useMemo(() => {
+  const products: CatalogProduct[] = useMemo(() => {
     return apiProducts.map(apiProduct => ({
       id: apiProduct.id,
       name: apiProduct.name,
-      category: apiProduct.category,
+      // legacy category (kept for filtering); new flow uses customCategoryId inside Product (not present in apiProducts shape yet)
+      category: (apiProduct as any).category,
       description: apiProduct.description,
-      imageUrl: apiProduct.imageUrl || '/images/placeholder.jpg',
+  imageUrl: apiProduct.imageUrl || '/images/larguer-les-amar-logo.png',
       price: apiProduct.price,
-      wholesalePrice: apiProduct.wholesalePrice,
       stock: apiProduct.stock,
       minOrder: apiProduct.minOrder,
-      lowStockThreshold: 5
-    }));
+  lowStockThreshold: apiProduct.lowStockThreshold || 5,
+  customCategoryId: apiProduct.customCategoryId,
+  subcategory: apiProduct.subcategory,
+  fishSize: apiProduct.fishSize,
+  images: (apiProduct as any).images || [],
+  tags: (apiProduct as any).tags || [],
+      status: 'active'
+    } as CatalogProduct));
   }, [apiProducts]);
 
   const categories = [
@@ -81,7 +85,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
 
   const filteredProducts = useMemo(() => {
     let filteredProducts = products.filter(product => {
-      if (selectedCategory !== 'all' && product.category !== selectedCategory) return false;
+  if (selectedCategory !== 'all' && product.category !== selectedCategory) return false;
       if (searchTerm && !product.name.toLowerCase().includes(searchTerm.toLowerCase())) return false;
       return true;
     });
@@ -94,7 +98,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
       // Si les deux ont du stock ou sont tous les deux en rupture, appliquer le tri normal
       switch (sortBy) {
         case 'price':
-          return (a.wholesalePrice || a.price) - (b.wholesalePrice || b.price);
+          return (a.price || 0) - (b.price || 0);
         case 'stock':
           return b.stock - a.stock;
         default:
@@ -193,7 +197,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate }) => {
               {/* Category Filter */}
               <select
                 value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value as ProductCategory | 'all')}
+                onChange={(e) => setSelectedCategory(e.target.value as string | 'all')}
                 className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
               >
                 {categories.map(cat => (

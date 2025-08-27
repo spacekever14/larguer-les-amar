@@ -2,114 +2,105 @@ import { Product, User, Order } from '../types';
 
 export const mockProducts: Product[] = [
   {
-    id: '1',
-    name: 'Poisson-clown',
-    scientificName: 'Amphiprion ocellaris',
-    category: 'fish',
-    subcategory: 'Poissons marins',
-    description: 'Poisson-clown orange et blanc, parfait pour les aquariums récifaux débutants.',
-    image: 'https://images.pexels.com/photos/128756/pexels-photo-128756.jpeg?auto=compress&cs=tinysrgb&w=400',
-    wholesalePrice: 15.50,
-    stock: 45,
-    moq: 5,
+    id: 1,
+    name: 'Aeneus Corydoras Longfin',
+    description: 'Corydoras Aeneus aux nageoires longues, poisson de fond paisible parfait pour aquarium communautaire.',
+    price: 4.00,
+    customCategoryId: 'poissons-001',
+    subcategory: 'Tropical',
+    fishSize: '5-8cm',
+    imageUrl: '/images/corydoras.jpg',
+    stock: 30,
+    minOrder: 1,
     lowStockThreshold: 10,
-    isArchived: false,
-    specifications: {
-      size: '8-10 cm',
-      waterType: 'saltwater',
-      difficulty: 'easy',
-      compatibility: ['Récifal', 'Communautaire']
-    }
+    status: 'active',
+    createdAt: '2024-12-01',
+    sku: 'COR-001',
+    featured: false
   },
   {
-    id: '2',
-    name: 'Guppy Cobra',
-    scientificName: 'Poecilia reticulata',
-    category: 'fish',
-    subcategory: 'Poissons eau douce',
-    description: 'Guppy aux motifs cobra distinctifs, excellent pour la reproduction.',
-    image: 'https://images.pexels.com/photos/1618606/pexels-photo-1618606.jpeg?auto=compress&cs=tinysrgb&w=400',
-    wholesalePrice: 3.20,
-    stock: 120,
-    moq: 10,
-    lowStockThreshold: 20,
-    isArchived: false,
-    specifications: {
-      size: '4-5 cm',
-      waterType: 'freshwater',
-      difficulty: 'easy',
-      compatibility: ['Communautaire', 'Reproduction']
-    }
-  },
-  {
-    id: '3',
-    name: 'Anubias Nana',
-    scientificName: 'Anubias barteri nana',
-    category: 'plants',
-    subcategory: 'Plantes faciles',
-    description: 'Plante robuste à croissance lente, idéale pour tous types d\'aquariums.',
-    image: 'https://images.pexels.com/photos/1021145/pexels-photo-1021145.jpeg?auto=compress&cs=tinysrgb&w=400',
-    wholesalePrice: 8.90,
-    stock: 75,
-    moq: 3,
+    id: 2,
+    name: 'Guppy Cobra Mâle',
+    description: 'Guppy aux motifs cobra distinctifs, excellent pour la reproduction et aquarium communautaire.',
+    price: 3.50,
+    customCategoryId: 'poissons-001',
+    subcategory: 'Tropical',
+    fishSize: '4-5cm',
+  imageUrl: '/images/larguer-les-amar-logo.png',
+    stock: 50,
+    minOrder: 5,
     lowStockThreshold: 15,
-    isArchived: false,
-    specifications: {
-      size: '10-15 cm',
-      difficulty: 'easy',
-      compatibility: ['Eau douce', 'Faible éclairage']
-    }
+    status: 'active',
+    createdAt: '2024-12-01',
+    sku: 'GUP-001',
+    featured: true
   },
   {
-    id: '4',
-    name: 'Filtre externe 1000L/h',
-    scientificName: undefined,
-    category: 'accessories',
-    subcategory: 'Filtration',
-    description: 'Filtre externe haute performance pour aquariums jusqu\'à 400L.',
-    image: 'https://images.pexels.com/photos/1327376/pexels-photo-1327376.jpeg?auto=compress&cs=tinysrgb&w=400',
-    wholesalePrice: 89.99,
-    stock: 12,
-    moq: 1,
+    id: 3,
+    name: 'Néon Bleu',
+    description: 'Petit poisson grégaire aux couleurs vives, parfait pour aquarium planté.',
+    price: 2.50,
+    customCategoryId: 'poissons-001',
+    subcategory: 'Tropical',
+    fishSize: '3-4cm',
+  imageUrl: '/images/larguer-les-amar-logo.png',
+    stock: 80,
+    minOrder: 10,
+    lowStockThreshold: 20,
+    status: 'active',
+    createdAt: '2024-12-01',
+    sku: 'NEO-001',
+    featured: false
+  },
+  {
+    id: 4,
+    name: 'Anubias Nana',
+    description: 'Plante robuste à croissance lente, idéale pour tous types d\'aquariums.',
+    price: 8.50,
+    customCategoryId: 'plantes-001',
+    subcategory: 'Faciles',
+  imageUrl: '/images/larguer-les-amar-logo.png',
+    stock: 25,
+    minOrder: 1,
     lowStockThreshold: 5,
-    isArchived: false,
-    specifications: {
-      compatibility: ['Eau douce', 'Eau salée']
-    }
+    status: 'active',
+    createdAt: '2024-12-01',
+    sku: 'ANU-001',
+    featured: false
   },
   {
-    id: '5',
+    id: 5,
     name: 'Granulés Premium',
-    scientificName: undefined,
-    category: 'food',
-    subcategory: 'Nourriture poissons',
     description: 'Granulés haute qualité pour poissons tropicaux, enrichis en vitamines.',
-    image: 'https://images.pexels.com/photos/1327376/pexels-photo-1327376.jpeg?auto=compress&cs=tinysrgb&w=400',
-    wholesalePrice: 12.50,
+    price: 12.50,
+    customCategoryId: 'nourriture-001',
+  imageUrl: '/images/larguer-les-amar-logo.png',
     stock: 8,
-    moq: 6,
+    minOrder: 1,
     lowStockThreshold: 12,
-    isArchived: false,
-    specifications: {
-      compatibility: ['Tous poissons tropicaux']
-    }
+    status: 'active',
+    createdAt: '2024-12-01',
+    sku: 'GRAN-001',
+    featured: false
   }
 ];
 
 export const mockUsers: User[] = [
   {
-    id: '1',
+    id: 1,
     email: 'admin@aquastore.com',
-    name: 'Admin',
+    firstName: 'Admin',
+    lastName: 'System',
     company: 'AquaStore',
     role: 'admin',
     isValidated: true,
     createdAt: '2024-01-01'
   },
   {
-    id: '2',
+    id: 2,
     email: 'manager@petshop.fr',
-    name: 'Jean Dupont',
+    firstName: 'Jean',
+    lastName: 'Dupont',
     company: 'Pet Shop Paris',
     role: 'wholesale_customer',
     isValidated: true,
@@ -119,8 +110,9 @@ export const mockUsers: User[] = [
 
 export const mockOrders: Order[] = [
   {
-    id: 'ORD-001',
-    customerId: '2',
+    id: 1,
+    userId: 2,
+    customerEmail: 'manager@petshop.fr',
     items: [
       { product: mockProducts[0], quantity: 10 },
       { product: mockProducts[1], quantity: 20 }
@@ -128,6 +120,14 @@ export const mockOrders: Order[] = [
     total: 219.00,
     status: 'confirmed',
     createdAt: '2024-12-01',
-    deliveryDate: '2024-12-05'
+    deliveryDate: '2024-12-05',
+    shippingAddress: {
+      name: 'Jean Dupont',
+      address: '123 Rue des Aquariums',
+      city: 'Paris',
+      postalCode: '75001',
+      country: 'France',
+      phone: '+33123456789'
+    }
   }
 ];

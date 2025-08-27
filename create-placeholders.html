@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Générateur de Placeholders - Larguer les Amar</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            margin: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+        }
+        .controls {
+            margin-bottom: 30px;
+            text-align: center;
+        }
+        button {
+            background: linear-gradient(45deg, #3498db, #2980b9);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            margin: 5px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin: 20px 0;
+        }
+        .placeholder-card {
+            border: 2px solid #ecf0f1;
+            border-radius: 15px;
+            padding: 20px;
+            text-align: center;
+            background: #f8f9fa;
+            transition: all 0.3s ease;
+        }
+        .placeholder-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        canvas {
+            border: 2px solid #bdc3c7;
+            border-radius: 10px;
+            margin: 10px 0;
+            max-width: 100%;
+        }
+        .download-btn {
+            background: linear-gradient(45deg, #27ae60, #2ecc71);
+            font-size: 14px;
+            padding: 8px 16px;
+        }
+        .category-title {
+            font-weight: bold;
+            color: #2c3e50;
+            margin: 10px 0;
+        }
+        .logo-preview {
+            max-width: 200px;
+            margin: 20px auto;
+            display: block;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🐠 Générateur de Placeholders</h1>
+        <p style="text-align: center; font-size: 18px; color: #7f8c8d;">
+            Créez des images placeholder personnalisées avec votre logo
+        </p>
+        
+        <div class="controls">
+            <button onclick="generateAllPlaceholders()">🎨 Générer tous les placeholders</button>
+            <button onclick="downloadAll()">📥 Télécharger tout</button>
+        </div>
+
+        <div id="logoContainer" style="text-align: center; margin: 20px 0;">
+            <h3>Logo de base :</h3>
+            <img id="logoPreview" class="logo-preview" src="./public/images/larguer-les-amar-logo.png" alt="Logo Larguer les Amar">
+        </div>
+
+        <div class="grid" id="placeholderGrid">
+            <!-- Les placeholders seront générés ici -->
+        </div>
+    </div>
+
+    <script>
+        const productCategories = [
+            { name: 'Poisson Tropical', color: '#e74c3c', icon: '🐠' },
+            { name: 'Poisson d\'Eau Froide', color: '#3498db', icon: '🐟' },
+            { name: 'Crevettes', color: '#e67e22', icon: '🦐' },
+            { name: 'Plantes Aquatiques', color: '#27ae60', icon: '🌱' },
+            { name: 'Aquarium', color: '#9b59b6', icon: '🏠' },
+            { name: 'Accessoires', color: '#34495e', icon: '⚙️' },
+            { name: 'Nourriture', color: '#f39c12', icon: '🍽️' },
+            { name: 'Produits de Soin', color: '#1abc9c', icon: '💊' },
+            { name: 'Éclairage', color: '#f1c40f', icon: '💡' },
+            { name: 'Filtration', color: '#95a5a6', icon: '🌊' }
+        ];
+
+        let logoImage = new Image();
+        let canvases = [];
+
+        function loadLogo() {
+            logoImage.onload = function() {
+                console.log('Logo chargé avec succès');
+                generateAllPlaceholders();
+            };
+            logoImage.onerror = function() {
+                console.log('Erreur de chargement du logo, utilisation d\'un placeholder');
+                generateAllPlaceholders();
+            };
+            logoImage.src = './public/images/larguer-les-amar-logo.png';
+        }
+
+        function createPlaceholder(category, width = 400, height = 400) {
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+
+            // Fond dégradé
+            const gradient = ctx.createLinearGradient(0, 0, width, height);
+            gradient.addColorStop(0, category.color + '20');
+            gradient.addColorStop(1, category.color + '40');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, width, height);
+
+            // Bordure
+            ctx.strokeStyle = category.color;
+            ctx.lineWidth = 3;
+            ctx.strokeRect(0, 0, width, height);
+
+            // Logo (si chargé)
+            if (logoImage.complete && logoImage.naturalHeight !== 0) {
+                const logoSize = Math.min(width, height) * 0.3;
+                const logoX = (width - logoSize) / 2;
+                const logoY = height * 0.2;
+                ctx.drawImage(logoImage, logoX, logoY, logoSize, logoSize);
+            }
+
+            // Icône de catégorie
+            ctx.font = `${height * 0.15}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = category.color;
+            ctx.fillText(category.icon, width / 2, height * 0.6);
+
+            // Nom de catégorie
+            ctx.font = `bold ${height * 0.06}px Arial`;
+            ctx.fillStyle = '#2c3e50';
+            ctx.fillText(category.name, width / 2, height * 0.75);
+
+            // Texte "Placeholder"
+            ctx.font = `${height * 0.04}px Arial`;
+            ctx.fillStyle = '#7f8c8d';
+            ctx.fillText('Image à venir', width / 2, height * 0.85);
+
+            // Watermark discret
+            ctx.font = `${height * 0.03}px Arial`;
+            ctx.fillStyle = '#bdc3c7';
+            ctx.fillText('Larguer les Amar', width / 2, height * 0.95);
+
+            return canvas;
+        }
+
+        function generateAllPlaceholders() {
+            const grid = document.getElementById('placeholderGrid');
+            grid.innerHTML = '';
+            canvases = [];
+
+            productCategories.forEach((category, index) => {
+                const card = document.createElement('div');
+                card.className = 'placeholder-card';
+                
+                const canvas = createPlaceholder(category);
+                canvases.push({ canvas, category });
+                
+                card.innerHTML = `
+                    <div class="category-title">${category.icon} ${category.name}</div>
+                    <div style="margin: 10px 0;">
+                        ${canvas.outerHTML}
+                    </div>
+                    <button class="download-btn" onclick="downloadPlaceholder(${index})">
+                        📥 Télécharger ${category.name}
+                    </button>
+                `;
+                
+                grid.appendChild(card);
+            });
+        }
+
+        function downloadPlaceholder(index) {
+            const { canvas, category } = canvases[index];
+            const link = document.createElement('a');
+            link.download = `placeholder-${category.name.toLowerCase().replace(/\s+/g, '-')}.png`;
+            link.href = canvas.toDataURL();
+            link.click();
+        }
+
+        function downloadAll() {
+            canvases.forEach((item, index) => {
+                setTimeout(() => downloadPlaceholder(index), index * 500);
+            });
+        }
+
+        // Initialisation
+        window.onload = function() {
+            loadLogo();
+        };
+    </script>
+</body>
+</html>

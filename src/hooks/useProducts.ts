@@ -6,12 +6,16 @@ export interface ApiProduct {
   name: string;
   description: string;
   price: number;
-  wholesalePrice: number;
-  category: string;
-  imageUrl: string;
+  category?: string; // legacy category (optional)
+  imageUrl?: string;
   stock: number;
   minOrder: number;
   createdAt: string;
+  customCategoryId?: string;
+  subcategory?: string;
+  fishSize?: string;
+  lowStockThreshold?: number;
+  status?: string;
 }
 
 export const useProducts = () => {

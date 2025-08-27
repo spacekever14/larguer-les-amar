@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Générateur de Placeholders PNG - Larguer les Amar</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            color: white;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: rgba(255,255,255,0.95);
+            border-radius: 20px;
+            padding: 40px;
+            color: #333;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.2);
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+        }
+        .controls {
+            text-align: center;
+            margin: 30px 0;
+        }
+        .btn {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 30px;
+            cursor: pointer;
+            margin: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        .btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 25px;
+            margin: 30px 0;
+        }
+        .card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            transition: all 0.3s ease;
+            border: 2px solid #ecf0f1;
+        }
+        .card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+        }
+        canvas {
+            border: 3px solid #ecf0f1;
+            border-radius: 12px;
+            margin: 15px 0;
+            max-width: 100%;
+            transition: all 0.3s ease;
+        }
+        canvas:hover {
+            border-color: #3498db;
+        }
+        .category-header {
+            font-size: 1.3em;
+            font-weight: bold;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .download-btn {
+            background: linear-gradient(45deg, #00b894, #00a085);
+            padding: 10px 20px;
+            font-size: 14px;
+            margin: 5px;
+        }
+        .logo-container {
+            text-align: center;
+            margin: 30px 0;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 15px;
+        }
+        .logo-preview {
+            max-width: 150px;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        .size-selector {
+            margin: 20px 0;
+            text-align: center;
+        }
+        .size-selector select {
+            padding: 8px 15px;
+            border-radius: 20px;
+            border: 2px solid #ddd;
+            background: white;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎨 Générateur de Placeholders PNG</h1>
+        <p style="text-align: center; font-size: 18px; color: #7f8c8d; margin-bottom: 30px;">
+            Créez des images placeholder de haute qualité avec votre logo intégré
+        </p>
+
+        <div class="logo-container">
+            <h3>📸 Logo de base</h3>
+            <img id="logoImg" class="logo-preview" src="./public/images/larguer-les-amar-logo.png" alt="Logo Larguer les Amar" crossorigin="anonymous">
+            <p style="color: #7f8c8d; margin-top: 10px;">Ce logo sera intégré dans chaque placeholder</p>
+        </div>
+
+        <div class="size-selector">
+            <label>Taille des images: </label>
+            <select id="sizeSelect" onchange="updateSize()">
+                <option value="400">400x400 (Standard)</option>
+                <option value="300">300x300 (Petit)</option>
+                <option value="500">500x500 (Large)</option>
+                <option value="600">600x600 (Extra Large)</option>
+            </select>
+        </div>
+
+        <div class="controls">
+            <button class="btn" onclick="generateAllImages()">🚀 Générer tous les placeholders</button>
+            <button class="btn" onclick="downloadAllImages()">💾 Télécharger tout en ZIP</button>
+        </div>
+
+        <div class="grid" id="imageGrid">
+            <!-- Les images seront générées ici -->
+        </div>
+
+        <div style="margin-top: 40px; padding: 25px; background: linear-gradient(135deg, #74b9ff, #0984e3); border-radius: 15px; color: white; text-align: center;">
+            <h3>🌟 Avantages de ces placeholders :</h3>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-top: 20px;">
+                <div>✨ Haute qualité PNG</div>
+                <div>🎨 Design cohérent</div>
+                <div>🏷️ Catégorisés par type</div>
+                <div>📱 Responsive</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const categories = [
+            { name: 'Poisson Tropical', color: '#e74c3c', icon: '🐠', bg: 'linear-gradient(135deg, #ff6b6b, #ee5a24)' },
+            { name: 'Poisson d\'Eau Froide', color: '#3498db', icon: '🐟', bg: 'linear-gradient(135deg, #74b9ff, #0984e3)' },
+            { name: 'Crevettes', color: '#e67e22', icon: '🦐', bg: 'linear-gradient(135deg, #fd79a8, #e84393)' },
+            { name: 'Plantes Aquatiques', color: '#27ae60', icon: '🌱', bg: 'linear-gradient(135deg, #00b894, #00a085)' },
+            { name: 'Aquarium', color: '#9b59b6', icon: '🏠', bg: 'linear-gradient(135deg, #a29bfe, #6c5ce7)' },
+            { name: 'Accessoires', color: '#34495e', icon: '⚙️', bg: 'linear-gradient(135deg, #636e72, #2d3436)' },
+            { name: 'Nourriture', color: '#f39c12', icon: '🍽️', bg: 'linear-gradient(135deg, #fdcb6e, #f39c12)' },
+            { name: 'Produits de Soin', color: '#1abc9c', icon: '💊', bg: 'linear-gradient(135deg, #81ecec, #00cec9)' },
+            { name: 'Éclairage', color: '#f1c40f', icon: '💡', bg: 'linear-gradient(135deg, #ffeaa7, #fdcb6e)' },
+            { name: 'Filtration', color: '#95a5a6', icon: '🌊', bg: 'linear-gradient(135deg, #b2bec3, #636e72)' }
+        ];
+
+        let logoImage = new Image();
+        let canvases = [];
+        let currentSize = 400;
+
+        logoImage.crossOrigin = "anonymous";
+        logoImage.onload = function() {
+            console.log('Logo chargé avec succès');
+            generateAllImages();
+        };
+        logoImage.onerror = function() {
+            console.log('Erreur de chargement du logo, génération sans logo');
+            generateAllImages();
+        };
+
+        function updateSize() {
+            currentSize = parseInt(document.getElementById('sizeSelect').value);
+            generateAllImages();
+        }
+
+        function createPlaceholderImage(category, size = 400) {
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+
+            // Fond avec dégradé
+            const gradient = ctx.createLinearGradient(0, 0, size, size);
+            gradient.addColorStop(0, category.color + '30');
+            gradient.addColorStop(0.5, category.color + '20');
+            gradient.addColorStop(1, category.color + '40');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, size, size);
+
+            // Pattern de points
+            ctx.fillStyle = category.color + '15';
+            for (let x = 20; x < size; x += 40) {
+                for (let y = 20; y < size; y += 40) {
+                    ctx.beginPath();
+                    ctx.arc(x, y, 2, 0, 2 * Math.PI);
+                    ctx.fill();
+                }
+            }
+
+            // Bordure principale
+            ctx.strokeStyle = category.color;
+            ctx.lineWidth = 4;
+            ctx.strokeRect(2, 2, size - 4, size - 4);
+
+            // Zone logo avec cadre
+            const logoZoneSize = size * 0.25;
+            const logoX = (size - logoZoneSize) / 2;
+            const logoY = size * 0.15;
+            
+            ctx.strokeStyle = category.color;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 4]);
+            ctx.strokeRect(logoX, logoY, logoZoneSize, logoZoneSize * 0.8);
+            ctx.setLineDash([]);
+
+            // Logo s'il est chargé
+            if (logoImage.complete && logoImage.naturalHeight !== 0) {
+                const logoSize = logoZoneSize * 0.8;
+                const logoDrawX = logoX + (logoZoneSize - logoSize) / 2;
+                const logoDrawY = logoY + (logoZoneSize * 0.8 - logoSize) / 2;
+                
+                ctx.save();
+                ctx.globalAlpha = 0.9;
+                ctx.drawImage(logoImage, logoDrawX, logoDrawY, logoSize, logoSize);
+                ctx.restore();
+            } else {
+                // Texte "LOGO" si l'image n'est pas chargée
+                ctx.font = `bold ${size * 0.04}px Arial`;
+                ctx.fillStyle = category.color + '80';
+                ctx.textAlign = 'center';
+                ctx.fillText('LOGO', size / 2, logoY + logoZoneSize * 0.5);
+            }
+
+            // Icône principale
+            ctx.font = `${size * 0.15}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = category.color;
+            ctx.fillText(category.icon, size / 2, size * 0.6);
+
+            // Nom de catégorie
+            ctx.font = `bold ${size * 0.055}px Arial`;
+            ctx.fillStyle = '#2c3e50';
+            ctx.fillText(category.name, size / 2, size * 0.72);
+
+            // Sous-titre
+            ctx.font = `${size * 0.035}px Arial`;
+            ctx.fillStyle = '#7f8c8d';
+            ctx.fillText('Image à venir', size / 2, size * 0.82);
+
+            // Watermark élégant
+            ctx.font = `${size * 0.025}px Arial`;
+            ctx.fillStyle = '#bdc3c7';
+            ctx.fillText('Larguer les Amar', size / 2, size * 0.95);
+
+            // Effet de brillance
+            const shimmer = ctx.createLinearGradient(0, 0, size, 0);
+            shimmer.addColorStop(0, 'rgba(255,255,255,0)');
+            shimmer.addColorStop(0.5, 'rgba(255,255,255,0.3)');
+            shimmer.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = shimmer;
+            ctx.fillRect(0, 0, size, size);
+
+            return canvas;
+        }
+
+        function generateAllImages() {
+            const grid = document.getElementById('imageGrid');
+            grid.innerHTML = '';
+            canvases = [];
+
+            categories.forEach((category, index) => {
+                const card = document.createElement('div');
+                card.className = 'card';
+
+                const canvas = createPlaceholderImage(category, currentSize);
+                canvases.push({ canvas, category });
+
+                card.innerHTML = `
+                    <div class="category-header" style="color: ${category.color}">
+                        <span style="font-size: 1.5em">${category.icon}</span>
+                        <span>${category.name}</span>
+                    </div>
+                    <div style="margin: 20px 0;">
+                        ${canvas.outerHTML}
+                    </div>
+                    <button class="btn download-btn" onclick="downloadImage(${index})">
+                        📥 Télécharger PNG
+                    </button>
+                `;
+
+                grid.appendChild(card);
+            });
+        }
+
+        function downloadImage(index) {
+            const { canvas, category } = canvases[index];
+            const link = document.createElement('a');
+            const filename = `placeholder-${category.name.toLowerCase().replace(/\s+/g, '-').replace(/'/g, '')}-${currentSize}x${currentSize}.png`;
+            link.download = filename;
+            link.href = canvas.toDataURL('image/png', 1.0);
+            link.click();
+        }
+
+        function downloadAllImages() {
+            canvases.forEach((item, index) => {
+                setTimeout(() => downloadImage(index), index * 800);
+            });
+        }
+
+        // Initialisation
+        window.onload = function() {
+            // Essayer de charger le logo
+            logoImage.src = './public/images/larguer-les-amar-logo.png';
+            
+            // Générer les images après un court délai
+            setTimeout(generateAllImages, 500);
+        };
+    </script>
+</body>
+</html>

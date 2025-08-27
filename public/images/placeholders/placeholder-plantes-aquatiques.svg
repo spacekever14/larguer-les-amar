@@ -1,0 +1,37 @@
+
+<svg width="400" height="400" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="grad-PlantesAquatiques" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#27ae6020;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#27ae6040;stop-opacity:1" />
+    </linearGradient>
+    <pattern id="dots" patternUnits="userSpaceOnUse" width="20" height="20">
+      <circle cx="10" cy="10" r="1" fill="#27ae6010"/>
+    </pattern>
+  </defs>
+  
+  <!-- Fond avec dégradé -->
+  <rect width="400" height="400" fill="url(#grad-PlantesAquatiques)" rx="10"/>
+  
+  <!-- Pattern de points -->
+  <rect width="400" height="400" fill="url(#dots)" opacity="0.3"/>
+  
+  <!-- Bordure -->
+  <rect x="2" y="2" width="396" height="396" fill="none" stroke="#27ae60" stroke-width="3" rx="8"/>
+  
+  <!-- Zone pour le logo (placeholder) -->
+  <rect x="120" y="60" width="160" height="100" fill="#27ae6030" rx="10" stroke="#27ae60" stroke-width="2" stroke-dasharray="5,5"/>
+  <text x="200" y="120" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" fill="#27ae6080">LOGO</text>
+  
+  <!-- Icône de catégorie -->
+  <text x="200" y="240" text-anchor="middle" font-family="Arial, sans-serif" font-size="60">🌱</text>
+  
+  <!-- Nom de catégorie -->
+  <text x="200" y="300" text-anchor="middle" font-family="Arial, sans-serif" font-size="24" font-weight="bold" fill="#2c3e50">Plantes Aquatiques</text>
+  
+  <!-- Sous-titre -->
+  <text x="200" y="340" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" fill="#7f8c8d">Image à venir</text>
+  
+  <!-- Watermark -->
+  <text x="200" y="380" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#bdc3c7">Larguer les Amar</text>
+</svg>

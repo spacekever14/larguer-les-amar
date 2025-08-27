@@ -38,7 +38,31 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) => {
     return categories[category as keyof typeof categories] || categories.accessories;
   };
 
-  const categoryInfo = getCategoryInfo(product.category);
+  // Récupérer les catégories personnalisées depuis localStorage
+  const customCategories = React.useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('customCategories') || '[]');
+    } catch {
+      return [];
+    }
+  }, []);
+
+  // Determine legacy base category if still present (transition phase)
+  const legacyCategory = (product as any).category || 'accessories';
+  const categoryInfo = getCategoryInfo(legacyCategory);
+
+  const getCategoryDisplayName = (): string => {
+    let display = 'Produit';
+    if (product.customCategoryId) {
+      const customCat = customCategories.find((c: any) => c.id === product.customCategoryId);
+      if (customCat) display = customCat.name;
+    } else if ((product as any).category) {
+      display = (product as any).category;
+    }
+    if (product.subcategory) display += ` > ${product.subcategory}`;
+    return display;
+  };
+  const categoryDisplay = getCategoryDisplayName();
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -60,7 +84,7 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) => {
             <div className="space-y-4">
               <div className="relative">
                 <img
-                  src={product.imageUrl || '/images/placeholder.jpg'}
+                  src={product.imageUrl || '/images/larguer-les-amar-logo.png'}
                   alt={product.name}
                   className="w-full h-80 object-cover rounded-lg"
                 />
@@ -86,21 +110,34 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) => {
             <div className="space-y-6">
               {/* Basic Info */}
               <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <span className={`text-lg ${categoryInfo.color}`}>{categoryInfo.icon}</span>
-                  <span className="text-sm text-gray-500">{categoryInfo.name}</span>
+                <div className="flex flex-wrap items-center gap-3 mb-3">
+                  <div className="flex items-center gap-2">
+                    <span className={`text-lg ${categoryInfo.color}`}>{categoryInfo.icon}</span>
+                    <span className="text-sm font-medium text-gray-700">{categoryDisplay}</span>
+                  </div>
+                  {product.fishSize && (
+                    <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-blue-500 text-white shadow">
+                      📏 {product.fishSize}
+                    </span>
+                  )}
                 </div>
-                
-                <p className="text-gray-700 leading-relaxed">{product.description}</p>
+                {product.tags && product.tags.length > 0 && (
+                  <div className="mb-3 flex flex-wrap gap-2">
+                    {product.tags.slice(0,6).map(tag => (
+                      <span key={tag} className="text-xs bg-emerald-100 text-emerald-700 px-2 py-1 rounded">#{tag}</span>
+                    ))}
+                  </div>
+                )}
+                <p className="text-gray-700 leading-relaxed whitespace-pre-line">{product.description}</p>
               </div>
 
               {/* Price and Stock */}
               <div className="border-t pt-6">
                 <div className="grid grid-cols-2 gap-4 mb-4">
                   <div>
-                    <span className="text-sm text-gray-600">Prix grossiste</span>
+                    <span className="text-sm text-gray-600">Prix</span>
                     <div className="text-2xl font-bold text-emerald-600">
-                      {canViewPrice ? `${(product.wholesalePrice || product.price || 0).toFixed(2)} CAD` : 'Sur demande'}
+                      {canViewPrice ? `${(product.price || 0).toFixed(2)} CAD` : 'Sur demande'}
                     </div>
                   </div>
                   <div>
@@ -130,7 +167,7 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) => {
                     
                     <div className="flex items-center gap-4">
                       <span className="text-lg font-medium">
-                        Total: <span className="text-emerald-600">{((product.wholesalePrice || product.price || 0) * quantity).toFixed(2)} CAD</span>
+                        Total: <span className="text-emerald-600">{((product.price || 0) * quantity).toFixed(2)} CAD</span>
                       </span>
                     </div>
 

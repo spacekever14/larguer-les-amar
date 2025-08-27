@@ -13,6 +13,70 @@ import { useAuth } from './context/AuthContext';
 
 type PageType = 'home' | 'catalog' | 'login' | 'register' | 'cart' | 'admin' | 'about' | 'profile' | 'orders' | 'checkout';
 
+// Initialisation des catégories de base pour les mockData
+const initializeDefaultCategories = () => {
+  const initialCategories = [
+    {
+      id: 'poissons-001',
+      name: 'Poissons',
+      subcategories: [
+        { id: 'tropical-001', name: 'Tropical', parentId: 'poissons-001', createdAt: new Date().toISOString() },
+        { id: 'eau-froide-001', name: 'Eau froide', parentId: 'poissons-001', createdAt: new Date().toISOString() },
+        { id: 'marine-001', name: 'Marine', parentId: 'poissons-001', createdAt: new Date().toISOString() }
+      ],
+      color: '#3B82F6',
+      createdAt: new Date().toISOString()
+    },
+    {
+      id: 'plantes-001', 
+      name: 'Plantes aquatiques',
+      subcategories: [
+        { id: 'faciles-001', name: 'Faciles', parentId: 'plantes-001', createdAt: new Date().toISOString() },
+        { id: 'difficiles-001', name: 'Difficiles', parentId: 'plantes-001', createdAt: new Date().toISOString() },
+        { id: 'gazonnantes-001', name: 'Gazonnantes', parentId: 'plantes-001', createdAt: new Date().toISOString() }
+      ],
+      color: '#10B981',
+      createdAt: new Date().toISOString()
+    },
+    {
+      id: 'nourriture-001',
+      name: 'Nourriture',
+      subcategories: [
+        { id: 'granules-001', name: 'Granulés', parentId: 'nourriture-001', createdAt: new Date().toISOString() },
+        { id: 'flocons-001', name: 'Flocons', parentId: 'nourriture-001', createdAt: new Date().toISOString() },
+        { id: 'vivante-001', name: 'Vivante', parentId: 'nourriture-001', createdAt: new Date().toISOString() }
+      ],
+      color: '#F59E0B',
+      createdAt: new Date().toISOString()
+    }
+  ];
+
+  try {
+    const existingCategories = JSON.parse(localStorage.getItem('customCategories') || '[]');
+    
+    // Vérifier si les catégories existent déjà
+    const needsInit = initialCategories.some(cat => 
+      !existingCategories.find((existing: any) => existing.id === cat.id)
+    );
+    
+    if (needsInit) {
+      // Fusionner avec les catégories existantes
+      const mergedCategories = [...existingCategories];
+      
+      initialCategories.forEach(newCat => {
+        if (!mergedCategories.find((existing: any) => existing.id === newCat.id)) {
+          mergedCategories.push(newCat);
+        }
+      });
+      
+      localStorage.setItem('customCategories', JSON.stringify(mergedCategories));
+      console.log('Catégories de base initialisées pour les mockData');
+    }
+  } catch (error) {
+    console.error('Erreur lors de l\'initialisation des catégories:', error);
+  }
+};
+
 const AppContent: React.FC = () => {
   // Déterminer la page actuelle à partir de l'URL
   const getPageFromUrl = (): PageType => {
@@ -28,26 +92,79 @@ const AppContent: React.FC = () => {
     return 'home';
   };
 
-  const [currentPage, setCurrentPage] = useState<PageType>(getPageFromUrl);
+  const [currentPage, setCurrentPage] = useState<PageType>(() => {
+    // Restaurer la dernière page sauvegardée si cohérente
+    const saved = localStorage.getItem('lastPage');
+    if (saved && ['home','catalog','login','register','cart','admin','about','orders','checkout','profile'].includes(saved)) {
+      return saved as PageType;
+    }
+    return getPageFromUrl();
+  });
   const { user } = useAuth();
 
   // Écouter les changements d'URL
   useEffect(() => {
     const handlePopState = () => {
       setCurrentPage(getPageFromUrl());
+      // Restaurer éventuellement scroll sauvegardé si même path
+      const savedScroll = sessionStorage.getItem('scroll:' + window.location.pathname);
+      if (savedScroll) {
+        requestAnimationFrame(() => window.scrollTo(0, parseInt(savedScroll,10)));
+      }
     };
-
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  // Sauvegarder scroll lors de navigation ou avant unload
+  useEffect(() => {
+    const saveScroll = () => {
+      sessionStorage.setItem('scroll:' + window.location.pathname, String(window.scrollY));
+    };
+    window.addEventListener('beforeunload', saveScroll);
+    window.addEventListener('scroll', () => {
+      // throttle léger via requestIdleCallback / requestAnimationFrame
+      if ((window as any)._scrollSaveRaf) return;
+      (window as any)._scrollSaveRaf = requestAnimationFrame(() => {
+        saveScroll();
+        (window as any)._scrollSaveRaf = null;
+      });
+    }, { passive: true });
+    return () => {
+      window.removeEventListener('beforeunload', saveScroll);
+    };
+  }, []);
+
+  // Restaurer scroll au premier rendu (après catégories / auth potentielle)
+  useEffect(() => {
+    const savedScroll = sessionStorage.getItem('scroll:' + window.location.pathname);
+    if (savedScroll) {
+      requestAnimationFrame(() => window.scrollTo(0, parseInt(savedScroll,10)));
+    }
+  }, []);
+
+  // Initialiser les catégories de base au chargement
+  useEffect(() => {
+    initializeDefaultCategories();
+  }, []);
+
   const handleNavigate = (page: string) => {
     const newPage = page as PageType;
-    setCurrentPage(newPage);
+  setCurrentPage(newPage);
+  localStorage.setItem('lastPage', newPage);
     
     // Mettre à jour l'URL
     const path = newPage === 'home' ? '/' : `/${newPage}`;
+    // Sauvegarder scroll page précédente
+    sessionStorage.setItem('scroll:' + window.location.pathname, String(window.scrollY));
     window.history.pushState({}, '', path);
+    // Restaurer scroll de la nouvelle page si existant
+    const savedScroll = sessionStorage.getItem('scroll:' + path);
+    if (savedScroll) {
+      requestAnimationFrame(() => window.scrollTo(0, parseInt(savedScroll,10)));
+    } else {
+      window.scrollTo({ top: 0 });
+    }
   };
 
   const renderPage = () => {

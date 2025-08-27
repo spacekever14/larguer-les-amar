@@ -97,11 +97,11 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
               <div key={item.product.id} className="bg-white rounded-lg shadow p-6">
                 <div className="flex items-start gap-4">
                   <img
-                    src={item.product.imageUrl || '/images/placeholder.jpg'}
+                    src={item.product.imageUrl || '/images/larguer-les-amar-logo.png'}
                     alt={item.product.name}
                     className="w-20 h-20 object-cover rounded-lg"
                     onError={(e) => {
-                      e.currentTarget.src = '/images/placeholder.jpg';
+                      e.currentTarget.src = '/images/larguer-les-amar-logo.png';
                     }}
                   />
                   
@@ -110,11 +110,16 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
                       {item.product.name}
                     </h3>
                     <p className="text-sm text-gray-600 mb-2">
-                      {item.product.category}
+                      {/* Display legacy category or custom category hierarchy if available */}
+                      {(() => {
+                        const product: any = item.product as any;
+                        if (product.customCategoryId) return product.customCategoryId; // could map to name if categories loaded
+                        return product.category || 'Produit';
+                      })()}
                     </p>
                     <div className="flex items-center justify-between">
                       <span className="text-lg font-bold text-emerald-600">
-                        {(item.product.wholesalePrice || item.product.price || 0).toFixed(2)} CAD / unité
+                        {(item.product.price || 0).toFixed(2)} CAD / unité
                       </span>
                       <div className="text-sm text-gray-500">
                         MOQ: {item.product.minOrder || 1} | Stock: {item.product.stock}
@@ -125,7 +130,7 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
                   {/* Quantity Controls */}
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => updateQuantity(item.product.id.toString(), item.quantity - 1)}
+                      onClick={() => updateQuantity(item.product.id, item.quantity - 1)}
                       disabled={item.quantity <= (item.product.minOrder || 1)}
                       className="p-1 rounded-full hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
@@ -137,7 +142,7 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
                     </span>
                     
                     <button
-                      onClick={() => updateQuantity(item.product.id.toString(), item.quantity + 1)}
+                      onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
                       disabled={item.quantity >= item.product.stock}
                       className="p-1 rounded-full hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
@@ -147,7 +152,7 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
 
                   {/* Remove Button */}
                   <button
-                    onClick={() => removeFromCart(item.product.id.toString())}
+                    onClick={() => removeFromCart(item.product.id)}
                     className="p-2 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-full transition-colors"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -160,7 +165,7 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
                     Sous-total ({item.quantity} unité{item.quantity > 1 ? 's' : ''})
                   </span>
                     <span className="text-lg font-bold text-gray-900">
-                      {((item.product.wholesalePrice || item.product.price || 0) * item.quantity).toFixed(2)} CAD
+                      {((item.product.price || 0) * item.quantity).toFixed(2)} CAD
                     </span>
                 </div>
 

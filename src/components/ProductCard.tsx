@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShoppingCart, AlertTriangle, Check } from 'lucide-react';
-import { Product } from '../types';
+import { Product, CustomCategory } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 
@@ -20,6 +20,39 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
   const isLowStock = product.stock <= (product.lowStockThreshold || 10);
   const isOutOfStock = product.stock === 0;
 
+  // Récupérer les catégories personnalisées depuis localStorage
+  const customCategories: CustomCategory[] = React.useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('customCategories') || '[]');
+    } catch {
+      return [];
+    }
+  }, []);
+
+  // Fonction pour obtenir le nom d'affichage de la catégorie
+  const getCategoryDisplayName = (product: Product): string => {
+    let display = 'Produit';
+    
+    // Priorité aux catégories personnalisées
+    if (product.customCategoryId) {
+      const customCategory = customCategories.find(cat => cat.id === product.customCategoryId);
+      if (customCategory) {
+        display = customCategory.name;
+      }
+    }
+    // Fallback pour les anciennes catégories (compatibilité)
+    else if ((product as any).category) {
+      display = (product as any).category;
+    }
+    
+    // Ajouter la sous-catégorie si elle existe
+    if (product.subcategory) {
+      display += ` > ${product.subcategory}`;
+    }
+    
+    return display;
+  };
+
   const handleAddToCart = (e: React.MouseEvent) => {
     e.stopPropagation();
     const minOrder = product.minOrder || 1;
@@ -35,18 +68,6 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
     }
   };
 
-  const getCategoryColor = (category: string) => {
-    const colors = {
-      fish: 'bg-primary-100 text-primary-800',
-      plants: 'bg-green-100 text-green-800',
-      accessories: 'bg-blue-100 text-blue-800',
-      food: 'bg-orange-100 text-orange-800',
-      maintenance: 'bg-gray-100 text-gray-800',
-      decoration: 'bg-pink-100 text-pink-800'
-    };
-    return colors[category as keyof typeof colors] || colors.accessories;
-  };
-
   return (
     <div 
       className={`bg-white rounded-lg shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden cursor-pointer group ${
@@ -56,7 +77,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
     >
       <div className="relative">
         <img
-          src={product.imageUrl || '/images/placeholder.jpg'}
+          src={product.imageUrl || '/images/larguer-les-amar-logo.png'}
           alt={product.name}
           className={`w-full h-48 object-cover group-hover:scale-105 transition-transform duration-300 ${
             isOutOfStock ? 'grayscale-[0.5]' : ''
@@ -78,10 +99,14 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
           )}
         </div>
 
-        {/* Category badge */}
-        <span className={`absolute top-2 right-2 px-2 py-1 rounded text-xs font-medium ${getCategoryColor(product.category)}`}>
-          {product.category}
-        </span>
+        {/* Category badge - improved visibility and hierarchy display */}
+        <div className="absolute top-2 right-2 max-w-[65%] z-10">
+          <span className="inline-block px-2 py-1 rounded-md text-xs font-medium bg-gradient-to-r from-gray-800 to-gray-700 text-white shadow-lg border border-gray-600 leading-tight">
+            <div className="truncate">
+              {getCategoryDisplayName(product)}
+            </div>
+          </span>
+        </div>
       </div>
 
       <div className="p-4">
@@ -91,12 +116,31 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
           {product.name}
           {isOutOfStock && <span className="text-red-500 ml-2 text-sm">(Indisponible)</span>}
         </h3>
+
+  {/* Removed top fish size pill (kept detailed size info lower) */}
         
-        <p className={`text-sm mb-3 line-clamp-2 ${
+        <p className={`text-sm mb-2 line-clamp-2 ${
           isOutOfStock ? 'text-gray-400' : 'text-gray-600'
         }`}>
           {product.description}
         </p>
+
+        {/* Product info section */}
+        <div className="mb-3 space-y-1">
+          {/* Category hierarchy - responsive layout */}
+          <div className="text-xs text-gray-500">
+            <span className="font-medium">Catégorie:</span> 
+            <span className="ml-1 break-words">{getCategoryDisplayName(product)}</span>
+          </div>
+          
+          {/* Fish size - only if exists */}
+          {product.fishSize && (
+            <div className="text-xs text-gray-500">
+              <span className="font-medium">Taille:</span> 
+              <span className="ml-1 font-semibold text-blue-600">{product.fishSize}</span>
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center justify-between mb-3">
           <div>

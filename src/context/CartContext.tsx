@@ -5,8 +5,8 @@ import { ordersApi } from '../services/api';
 interface CartContextType {
   items: CartItem[];
   addToCart: (product: Product, quantity: number) => void;
-  removeFromCart: (productId: string) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
+  removeFromCart: (productId: number) => void;
+  updateQuantity: (productId: number, quantity: number) => void;
   clearCart: () => void;
   getTotalPrice: () => number;
   getTotalItems: () => number;
@@ -52,11 +52,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
-  const removeFromCart = (productId: string) => {
+  const removeFromCart = (productId: number) => {
     setItems(prevItems => prevItems.filter(item => item.product.id !== productId));
   };
 
-  const updateQuantity = (productId: string, quantity: number) => {
+  const updateQuantity = (productId: number, quantity: number) => {
     if (quantity <= 0) {
       removeFromCart(productId);
       return;
@@ -75,7 +75,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const getTotalPrice = () => {
-    return items.reduce((total, item) => total + (item.product.wholesalePrice * item.quantity), 0);
+  return items.reduce((total, item) => total + ((item.product.price || 0) * item.quantity), 0);
   };
 
   const getTotalItems = () => {
@@ -85,9 +85,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const checkout = async (): Promise<boolean> => {
     try {
       const orderItems = items.map(item => ({
-        productId: parseInt(item.product.id),
+        productId: item.product.id,
         quantity: item.quantity,
-        price: item.product.wholesalePrice
+        price: item.product.price
       }));
 
       await ordersApi.create({
