@@ -42,10 +42,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const response = await authApi.login(email, password);
       
       const userData: User = {
-        id: response.user.id.toString(),
+        id: response.user.id,
         email: response.user.email,
-        name: `${response.user.firstName} ${response.user.lastName}`,
-        company: response.user.company,
+        firstName: response.user.firstName || '',
+        lastName: response.user.lastName || '',
+        company: response.user.company || '',
+        phone: response.user.phone || '',
+        address: response.user.address || '',
+        city: response.user.city || '',
+        province: response.user.province || '',
+        postalCode: response.user.postalCode || '',
+        neq: response.user.neq || '',
+        siret: response.user.siret || '',
         role: response.user.role === 'admin' ? 'admin' : 'wholesale_customer',
         isValidated: response.user.isValidated,
         createdAt: new Date().toISOString()
@@ -76,14 +84,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await authApi.register({
         email: userData.email || '',
         password: userData.password || '',
-        firstName: userData.name?.split(' ')[0] || '',
-        lastName: userData.name?.split(' ').slice(1).join(' ') || '',
+        firstName: userData.firstName || '',
+        lastName: userData.lastName || '',
         company: userData.company || '',
         phone: userData.phone || '',
-        siret: userData.siret || '',
+        neq: userData.neq || '',
         address: userData.address || '',
         city: userData.city || '',
         postalCode: userData.postalCode || '',
+        province: userData.province || '',
       });
       
       return true;

@@ -131,6 +131,7 @@ db.serialize(() => {
   db.run(`ALTER TABLE products ADD COLUMN featured INTEGER`, () => {});
   db.run(`ALTER TABLE products ADD COLUMN tags TEXT`, () => {});
   db.run(`ALTER TABLE products ADD COLUMN slug TEXT`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN priceTiers TEXT`, () => {}); // Stockage JSON des paliers de prix
 
   // Table des commandes
   db.run(`
@@ -329,15 +330,89 @@ app.post('/api/login', (req, res) => {
         user: {
           id: user.id,
           email: user.email,
-          firstName: user.firstName,
-          lastName: user.lastName,
-          company: user.company,
+          firstName: user.firstName || null,
+          lastName: user.lastName || null,
+          company: user.company || null,
+          phone: user.phone || null,
+          address: user.address || null,
+          city: user.city || null,
+          province: user.province || null,
+          postalCode: user.postalCode || null,
+          neq: user.neq || null,
+          siret: user.siret || null,
           role: user.role,
           isValidated: user.isValidated
         }
       });
     });
   } catch (error) {
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Route pour récupérer le profil utilisateur complet
+app.get('/api/profile', authenticateToken, (req, res) => {
+  try {
+    const userId = req.user.userId;
+    
+    db.get('SELECT * FROM users WHERE id = ?', [userId], (err, user) => {
+      if (err) {
+        console.error('Erreur base de données:', err);
+        return res.status(500).json({ error: 'Erreur serveur' });
+      }
+
+      if (!user) {
+        return res.status(404).json({ error: 'Utilisateur non trouvé' });
+      }
+
+      // Retourner le profil complet (sans le mot de passe)
+      const { password, ...userProfile } = user;
+      res.json(userProfile);
+    });
+  } catch (error) {
+    console.error('Erreur lors de la récupération du profil:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Route pour mettre à jour le profil utilisateur
+app.put('/api/profile', authenticateToken, (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const { firstName, lastName, email, phone, company, address, city, province, postalCode, neq } = req.body;
+
+    const updateQuery = `
+      UPDATE users 
+      SET firstName = ?, lastName = ?, email = ?, phone = ?, company = ?, 
+          address = ?, city = ?, province = ?, postalCode = ?, neq = ?
+      WHERE id = ?
+    `;
+
+    db.run(updateQuery, [
+      firstName, lastName, email, phone, company, 
+      address, city, province, postalCode, neq, 
+      userId
+    ], function(err) {
+      if (err) {
+        console.error('Erreur lors de la mise à jour:', err);
+        return res.status(500).json({ error: 'Erreur lors de la mise à jour du profil' });
+      }
+
+      // Récupérer le profil mis à jour
+      db.get('SELECT * FROM users WHERE id = ?', [userId], (err, user) => {
+        if (err) {
+          return res.status(500).json({ error: 'Erreur serveur' });
+        }
+
+        const { password, ...userProfile } = user;
+        res.json({ 
+          message: 'Profil mis à jour avec succès',
+          user: userProfile 
+        });
+      });
+    });
+  } catch (error) {
+    console.error('Erreur lors de la mise à jour du profil:', error);
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });
@@ -353,7 +428,9 @@ app.get('/api/products', authenticateToken, (req, res) => {
       const clone = { ...p };
       clone.images = p.images ? (() => { try { return JSON.parse(p.images); } catch { return []; } })() : [];
       clone.tags = p.tags ? (() => { try { return JSON.parse(p.tags); } catch { return []; } })() : [];
+      clone.priceTiers = p.priceTiers ? (() => { try { return JSON.parse(p.priceTiers); } catch { return []; } })() : [];
       clone.featured = !!p.featured;
+      
       return clone;
     });
     res.json(parsed);
@@ -376,6 +453,9 @@ app.get('/api/products/:id', authenticateToken, (req, res) => {
     if (product.tags) {
       try { product.tags = JSON.parse(product.tags); } catch { product.tags = []; }
     } else { product.tags = []; }
+    if (product.priceTiers) {
+      try { product.priceTiers = JSON.parse(product.priceTiers); } catch { product.priceTiers = []; }
+    } else { product.priceTiers = []; }
     product.featured = !!product.featured;
     res.json(product);
   });
@@ -477,6 +557,9 @@ app.put('/api/products/:id', authenticateToken, (req, res) => {
   const productId = req.params.id;
   const updates = req.body;
   
+  // Debug: vérifier les paliers reçus
+  console.log('🔍 PUT /api/products/:id - priceTiers reçus:', updates.priceTiers);
+  
   // Construire la requête dynamiquement
   const fields = [];
   const values = [];
@@ -534,6 +617,7 @@ app.put('/api/products/:id', authenticateToken, (req, res) => {
     values.push(JSON.stringify(imgs));
   }
   if (updates.lowStockThreshold !== undefined) { fields.push('lowStockThreshold = ?'); values.push(updates.lowStockThreshold); }
+  if (updates.minOrder !== undefined) { fields.push('minOrder = ?'); values.push(updates.minOrder); }
   if (updates.status !== undefined) { fields.push('status = ?'); values.push(updates.status); }
   if (updates.sku !== undefined) { fields.push('sku = ?'); values.push(updates.sku); }
   if (updates.supplier !== undefined) { fields.push('supplier = ?'); values.push(updates.supplier); }
@@ -542,6 +626,12 @@ app.put('/api/products/:id', authenticateToken, (req, res) => {
   if (updates.featured !== undefined) { fields.push('featured = ?'); values.push(updates.featured ? 1 : 0); }
   if (updates.tags !== undefined) { fields.push('tags = ?'); values.push(Array.isArray(updates.tags) ? JSON.stringify(updates.tags) : JSON.stringify([])); }
   if (updates.slug !== undefined) { fields.push('slug = ?'); values.push(updates.slug); }
+  if (updates.priceTiers !== undefined) { 
+    fields.push('priceTiers = ?'); 
+    const priceTiersJson = Array.isArray(updates.priceTiers) ? JSON.stringify(updates.priceTiers) : JSON.stringify([]);
+    console.log('💾 Sauvegarde priceTiers en base:', priceTiersJson);
+    values.push(priceTiersJson); 
+  }
   
   if (fields.length === 0) {
     return res.status(400).json({ error: 'Aucune donnée à modifier' });
@@ -705,8 +795,9 @@ app.get('/api/admin/users', authenticateToken, (req, res) => {
     return res.status(403).json({ error: 'Accès interdit' });
   }
 
-  db.all('SELECT id, email, firstName, lastName, company, role, isValidated, createdAt FROM users ORDER BY createdAt DESC', (err, users) => {
+  db.all('SELECT id, email, firstName, lastName, company, role, isValidated, createdAt, phone, siret, neq, province, address, city, postalCode FROM users ORDER BY createdAt DESC', (err, users) => {
     if (err) {
+      console.error('Erreur SQL:', err);
       return res.status(500).json({ error: 'Erreur serveur' });
     }
     res.json(users);
@@ -728,6 +819,34 @@ app.put('/api/admin/users/:id/validate', authenticateToken, (req, res) => {
     }
 
     res.json({ message: 'Utilisateur validé avec succès' });
+  });
+});
+
+// Changer le mot de passe d'un utilisateur (admin seulement)
+app.put('/api/admin/users/:id/password', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès interdit' });
+  }
+
+  const { password } = req.body;
+  
+  if (!password || password.length < 6) {
+    return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 6 caractères' });
+  }
+
+  const bcrypt = require('bcryptjs');
+  const hashedPassword = bcrypt.hashSync(password, 10);
+
+  db.run('UPDATE users SET password = ? WHERE id = ?', [hashedPassword, req.params.id], function(err) {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur serveur' });
+    }
+    
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Utilisateur non trouvé' });
+    }
+
+    res.json({ message: 'Mot de passe modifié avec succès' });
   });
 });
 

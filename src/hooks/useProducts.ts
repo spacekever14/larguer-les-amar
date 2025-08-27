@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { productsApi } from '../services/api';
+import { PriceTier } from '../types';
 
 export interface ApiProduct {
   id: number;
   name: string;
   description: string;
   price: number;
+  priceTiers?: PriceTier[]; // ✅ Ajout des paliers de prix
   category?: string; // legacy category (optional)
   imageUrl?: string;
   stock: number;

@@ -8,6 +8,7 @@ import { productsApi } from '../services/api';
 import ImportExport from './ImportExport';
 import CategoryManager from './CategoryManager';
 import ImageUploader from './ImageUploader';
+import PriceTierManager from './PriceTierManager';
 
 interface ProductManagementProps {
   products: Product[];
@@ -56,6 +57,7 @@ const prepareProductPayload = (raw: Partial<Product>, customCategories: CustomCa
   if (product.lowStockThreshold === undefined) product.lowStockThreshold = 10;
   if (product.status === undefined) product.status = 'active';
   if (!Array.isArray(product.tags)) product.tags = [];
+  if (!Array.isArray(product.priceTiers)) product.priceTiers = [];
 
   // Image fallback
   if (!product.imageUrl) {
@@ -411,17 +413,23 @@ const ProductManagement: React.FC<ProductManagementProps> = ({ products, onProdu
     // Si on modifiait les images d'un produit existant, sauvegarder automatiquement
     if (imageEditingProduct) {
       try {
-        const response = await productsApi.update(imageEditingProduct.id, {
+        await productsApi.update(imageEditingProduct.id, {
           images: imageEditingProduct.images,
           imageUrl: imageEditingProduct.imageUrl
         });
         
-        if (response.success) {
-          // Mettre à jour la liste des produits
-          onProductsChange();
-        }
+        // Mettre à jour la liste des produits
+        onProductsChange();
+        
+        // Rafraîchir automatiquement la page pour voir les changements
+        console.log('Images sauvegardées, rafraîchissement dans 500ms...');
+        setTimeout(() => {
+          window.location.reload();
+        }, 500); // Petit délai pour que la sauvegarde soit terminée
+        
       } catch (error) {
         console.error('Erreur lors de la sauvegarde des images:', error);
+        // Même en cas d'erreur, on ferme le modal
       }
     }
     
@@ -1342,8 +1350,12 @@ const ProductModal: React.FC<ProductModalProps> = ({
                     </label>
                     <input
                       type="number"
-                      value={formData.minOrder || ''}
-                      onChange={(e) => updateField('minOrder', parseInt(e.target.value) || 1)}
+                      min="0"
+                      value={formData.minOrder ?? ''}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        updateField('minOrder', value === '' ? undefined : Math.max(0, parseInt(value) || 0));
+                      }}
                       className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
                     />
                   </div>
@@ -1372,6 +1384,16 @@ const ProductModal: React.FC<ProductModalProps> = ({
                       className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
                     />
                   </div>
+                </div>
+                
+                {/* Paliers de prix dégressifs - Pleine largeur */}
+                <div className="md:col-span-2 mt-6">
+                  <PriceTierManager
+                    basePrice={formData.price || 0}
+                    priceTiers={formData.priceTiers || []}
+                    onPriceTiersChange={(tiers) => updateField('priceTiers', tiers)}
+                    errors={errors}
+                  />
                 </div>
               </div>
             )}

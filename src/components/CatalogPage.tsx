@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Grid, List, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Grid, List, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Product } from '../types';
 import { useProducts } from '../hooks/useProducts';
 import { useNotification } from '../hooks/useNotification';
@@ -22,6 +22,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate }) =>
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | 'all'>('all');
+  const [selectedSubcategory, setSelectedSubcategory] = useState<string | 'all'>('all');
   const [sortBy, setSortBy] = useState<'name' | 'price' | 'stock'>('name');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   
@@ -59,34 +60,125 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate }) =>
       // legacy category (kept for filtering); new flow uses customCategoryId inside Product (not present in apiProducts shape yet)
       category: (apiProduct as any).category,
       description: apiProduct.description,
-  imageUrl: apiProduct.imageUrl || '/images/larguer-les-amar-logo.png',
+      imageUrl: apiProduct.imageUrl || '/images/larguer-les-amar-logo.png',
       price: apiProduct.price,
+      priceTiers: apiProduct.priceTiers, // ✅ Ajout des paliers de prix !
       stock: apiProduct.stock,
       minOrder: apiProduct.minOrder,
-  lowStockThreshold: apiProduct.lowStockThreshold || 5,
-  customCategoryId: apiProduct.customCategoryId,
-  subcategory: apiProduct.subcategory,
-  fishSize: apiProduct.fishSize,
-  images: (apiProduct as any).images || [],
-  tags: (apiProduct as any).tags || [],
+      lowStockThreshold: apiProduct.lowStockThreshold || 5,
+      customCategoryId: apiProduct.customCategoryId,
+      subcategory: apiProduct.subcategory,
+      fishSize: apiProduct.fishSize,
+      images: (apiProduct as any).images || [],
+      tags: (apiProduct as any).tags || [],
       status: 'active'
     } as CatalogProduct));
-  }, [apiProducts]);
+  }, [apiProducts]);  // Récupérer les catégories personnalisées depuis localStorage
+  const customCategories = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('customCategories') || '[]');
+    } catch {
+      return [];
+    }
+  }, []);
 
-  const categories = [
-    { key: 'all', name: 'Tous les produits' },
-    { key: 'fish', name: 'Poissons' },
-    { key: 'plants', name: 'Plantes' },
-    { key: 'accessories', name: 'Accessoires' },
-    { key: 'food', name: 'Nourriture' },
-    { key: 'maintenance', name: 'Maintenance' },
-    { key: 'decoration', name: 'Décoration' }
-  ];
+  // Créer la liste des catégories pour le filtre
+  const categories = useMemo(() => {
+    const cats: Array<{ key: string; name: string; icon?: string; color?: string }> = [
+      { key: 'all', name: 'Tous les produits' }
+    ];
+    
+    // Ajouter les catégories personnalisées principales (pas de parentId)
+    const mainCategories = customCategories.filter((cat: any) => !cat.parentId);
+    mainCategories.forEach((cat: any) => {
+      cats.push({
+        key: cat.id,
+        name: cat.name,
+        icon: cat.icon,
+        color: cat.color
+      });
+    });
+
+    return cats;
+  }, [customCategories]);
+
+  // Obtenir les sous-catégories de la catégorie sélectionnée
+  const subcategories = useMemo(() => {
+    if (selectedCategory === 'all') return [];
+    
+    const subcats: Array<{ key: string; name: string; icon?: string; color?: string }> = [
+      { key: 'all', name: 'Toutes les sous-catégories' }
+    ];
+    
+    // Chercher les sous-catégories (qui ont le parentId égal à selectedCategory)
+    const subs = customCategories.filter((cat: any) => cat.parentId === selectedCategory);
+    console.log('Sous-catégories trouvées pour', selectedCategory, ':', subs);
+    
+    subs.forEach((sub: any) => {
+      subcats.push({
+        key: sub.id,
+        name: sub.name,
+        icon: sub.icon,
+        color: sub.color
+      });
+    });
+
+    // Chercher aussi dans la propriété subcategories si elle existe (format legacy)
+    const selectedCat = customCategories.find((cat: any) => cat.id === selectedCategory);
+    if (selectedCat?.subcategories && Array.isArray(selectedCat.subcategories)) {
+      selectedCat.subcategories.forEach((subName: string) => {
+        if (!subcats.find(s => s.name === subName)) {
+          subcats.push({
+            key: subName,
+            name: subName
+          });
+        }
+      });
+    }
+
+    console.log('Sous-catégories finales:', subcats);
+    return subcats.length > 1 ? subcats : []; // Retourner vide s'il n'y a que "Toutes les sous-catégories"
+  }, [customCategories, selectedCategory]);
+
+  // Reset de la sous-catégorie quand la catégorie change
+  React.useEffect(() => {
+    setSelectedSubcategory('all');
+  }, [selectedCategory]);
 
   const filteredProducts = useMemo(() => {
     let filteredProducts = products.filter(product => {
-  if (selectedCategory !== 'all' && product.category !== selectedCategory) return false;
+      // Filtrage par catégorie
+      if (selectedCategory !== 'all') {
+        // Utiliser customCategoryId pour le filtrage
+        if (product.customCategoryId !== selectedCategory) return false;
+      }
+      
+      // Filtrage par sous-catégorie
+      if (selectedSubcategory !== 'all') {
+        // Debug: afficher les informations de filtrage
+        console.log('Filtrage sous-catégorie:', {
+          selectedSubcategory,
+          productSubcategory: product.subcategory,
+          productName: product.name,
+          subcategories: subcategories.map(s => ({ key: s.key, name: s.name }))
+        });
+        
+        // Trouver la sous-catégorie sélectionnée pour obtenir son nom
+        const selectedSubcat = subcategories.find(sub => sub.key === selectedSubcategory);
+        if (selectedSubcat) {
+          // Comparer avec le nom de la sous-catégorie stocké dans le produit
+          if (product.subcategory !== selectedSubcat.name && product.subcategory !== selectedSubcategory) {
+            return false;
+          }
+        } else {
+          // Fallback : comparaison directe (pour les cas legacy)
+          if (product.subcategory !== selectedSubcategory) return false;
+        }
+      }
+      
+      // Filtrage par terme de recherche
       if (searchTerm && !product.name.toLowerCase().includes(searchTerm.toLowerCase())) return false;
+      
       return true;
     });
 
@@ -107,7 +199,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate }) =>
     });
 
     return filteredProducts;
-  }, [products, searchTerm, selectedCategory, sortBy]);
+  }, [products, searchTerm, selectedCategory, selectedSubcategory, sortBy, subcategories]);
 
   // Pagination
   const totalPages = Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE);
@@ -119,7 +211,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate }) =>
   React.useEffect(() => {
     setCurrentPage(1);
     updatePageInUrl(1);
-  }, [searchTerm, selectedCategory, sortBy]);
+  }, [searchTerm, selectedCategory, selectedSubcategory, sortBy]);
 
   // Écouter les changements d'URL (boutons précédent/suivant du navigateur)
   useEffect(() => {
@@ -180,6 +272,48 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate }) =>
 
         {/* Filters and Search */}
         <div className="bg-white rounded-lg shadow-sm p-6 mb-8">
+          {/* Indicateur de catégorie et sous-catégorie sélectionnées */}
+          {(selectedCategory !== 'all' || selectedSubcategory !== 'all') && (
+            <div className="mb-4 flex items-center gap-2 flex-wrap">
+              <span className="text-sm text-gray-600">Filtré par :</span>
+              
+              {/* Indicateur de catégorie */}
+              {selectedCategory !== 'all' && (() => {
+                const selectedCat = categories.find(cat => cat.key === selectedCategory);
+                return selectedCat ? (
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-medium" 
+                       style={{ backgroundColor: selectedCat.color + '20', color: selectedCat.color }}>
+                    {selectedCat.icon && <span>{selectedCat.icon}</span>}
+                    <span>{selectedCat.name}</span>
+                    <button 
+                      onClick={() => setSelectedCategory('all')}
+                      className="ml-1 hover:bg-black hover:bg-opacity-10 rounded-full p-0.5"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ) : null;
+              })()}
+
+              {/* Indicateur de sous-catégorie */}
+              {selectedSubcategory !== 'all' && (() => {
+                const selectedSubcat = subcategories.find(sub => sub.key === selectedSubcategory);
+                return selectedSubcat ? (
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-700">
+                    {selectedSubcat.icon && <span>{selectedSubcat.icon}</span>}
+                    <span>{selectedSubcat.name}</span>
+                    <button 
+                      onClick={() => setSelectedSubcategory('all')}
+                      className="ml-1 hover:bg-black hover:bg-opacity-10 rounded-full p-0.5"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ) : null;
+              })()}
+            </div>
+          )}
+          
           <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
             {/* Search */}
             <div className="flex-1 max-w-md">
@@ -195,15 +329,46 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate }) =>
             {/* Controls */}
             <div className="flex items-center gap-4 flex-wrap">
               {/* Category Filter */}
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value as string | 'all')}
-                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
-              >
-                {categories.map(cat => (
-                  <option key={cat.key} value={cat.key}>{cat.name}</option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value as string | 'all')}
+                  className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400 appearance-none pr-10 min-w-[200px]"
+                >
+                  {categories.map(cat => (
+                    <option key={cat.key} value={cat.key}>
+                      {cat.icon ? `${cat.icon} ${cat.name}` : cat.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+                  <svg className="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </div>
+              </div>
+
+              {/* Subcategory Filter - Only show if there are subcategories */}
+              {subcategories.length > 0 && (
+                <div className="relative">
+                  <select
+                    value={selectedSubcategory}
+                    onChange={(e) => setSelectedSubcategory(e.target.value as string | 'all')}
+                    className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400 appearance-none pr-10 min-w-[180px]"
+                  >
+                    {subcategories.map(subcat => (
+                      <option key={subcat.key} value={subcat.key}>
+                        {subcat.icon ? `${subcat.icon} ${subcat.name}` : subcat.name}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+                    <svg className="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </div>
+                </div>
+              )}
 
               {/* Sort */}
               <select

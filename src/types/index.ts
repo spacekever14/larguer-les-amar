@@ -33,11 +33,20 @@ export interface AccountRequest {
   createdAt: string;
 }
 
+// Interface pour les paliers de prix dégressifs
+export interface PriceTier {
+  id: string;
+  minQuantity: number;
+  unitPrice: number;
+  discountPercent?: number; // Calculé automatiquement
+}
+
 export interface Product {
   id: number;
   name: string;
   description: string;
   price: number;
+  priceTiers?: PriceTier[]; // Paliers de prix dégressifs
   customCategoryId?: string; // ID de la catégorie personnalisée (obligatoire maintenant)
   subcategory?: string; // Sous-catégorie libre (pas liée aux catégories par défaut)
   fishSize?: string; // Taille du poisson (petit, moyen, grand, etc.)

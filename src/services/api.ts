@@ -392,6 +392,16 @@ export const adminApi = {
       return { success: true };
     }
   },
+
+  changeUserPassword: async (userId: number, newPassword: string) => {
+    try {
+      const response = await api.put(`/admin/users/${userId}/password`, { password: newPassword });
+      return response.data;
+    } catch (error) {
+      console.warn('Mock: Changement mot de passe utilisateur', userId);
+      return { success: true };
+    }
+  },
 };
 
 export const healthApi = {

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ShoppingCart, Plus, Minus, Trash2, ArrowRight } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, Trash2, ArrowRight, TrendingDown } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { calculateTierPrice, calculateTotalPrice, calculateSavings } from '../utils/pricing';
 
 interface CartPageProps {
   onNavigate: (page: string) => void;
@@ -118,9 +119,39 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
                       })()}
                     </p>
                     <div className="flex items-center justify-between">
-                      <span className="text-lg font-bold text-emerald-600">
-                        {(item.product.price || 0).toFixed(2)} CAD / unité
-                      </span>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-lg font-bold text-emerald-600">
+                            {calculateTierPrice(item.product, item.quantity).toFixed(2)} CAD / unité
+                          </span>
+                          {/* Économie si applicable */}
+                          {(() => {
+                            const savings = calculateSavings(item.product, item.quantity);
+                            if (savings.amount > 0) {
+                              return (
+                                <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full flex items-center gap-1">
+                                  <TrendingDown className="w-3 h-3" />
+                                  -{savings.percentage.toFixed(0)}%
+                                </span>
+                              );
+                            }
+                            return null;
+                          })()}
+                        </div>
+                        {/* Prix de base barré si différent */}
+                        {(() => {
+                          const tierPrice = calculateTierPrice(item.product, item.quantity);
+                          const basePrice = item.product.price || 0;
+                          if (tierPrice < basePrice) {
+                            return (
+                              <div className="text-sm text-gray-500 line-through">
+                                Prix de base: {basePrice.toFixed(2)} CAD / unité
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
+                      </div>
                       <div className="text-sm text-gray-500">
                         MOQ: {item.product.minOrder || 1} | Stock: {item.product.stock}
                       </div>
@@ -165,7 +196,7 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
                     Sous-total ({item.quantity} unité{item.quantity > 1 ? 's' : ''})
                   </span>
                     <span className="text-lg font-bold text-gray-900">
-                      {((item.product.price || 0) * item.quantity).toFixed(2)} CAD
+                      {calculateTotalPrice(item.product, item.quantity).toFixed(2)} CAD
                     </span>
                 </div>
 

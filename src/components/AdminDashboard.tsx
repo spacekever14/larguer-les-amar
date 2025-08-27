@@ -8,18 +8,73 @@ import ImportExport from './ImportExport';
 import Reports from './Reports';
 import SupplierManagement from './SupplierManagement';
 import OrderManagement from './OrderManagement';
+import CustomerDetails from './CustomerDetails';
 
 const AdminDashboard = () => {
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState(() => {
+    // Restaurer l'onglet sauvegardé lors du rafraîchissement
+    const savedTab = localStorage.getItem('adminActiveTab');
+    const validTabs = ['overview', 'products', 'stock', 'suppliers', 'import-export', 'reports', 'account-requests', 'customers', 'orders', 'alerts'];
+    if (savedTab && validTabs.includes(savedTab)) {
+      return savedTab;
+    }
+    return 'overview';
+  });
   const [products, setProducts] = useState<Product[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [accountRequests, setAccountRequests] = useState<AccountRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<User | null>(null);
 
   useEffect(() => {
     loadDashboardData();
+  }, []);
+
+  // Sauvegarder l'onglet actif lors des changements
+  const handleTabChange = (tabId: string) => {
+    // Sauvegarder la position de scroll de l'onglet actuel
+    if (activeTab) {
+      sessionStorage.setItem(`adminScroll:${activeTab}`, String(window.scrollY));
+    }
+    
+    setActiveTab(tabId);
+    localStorage.setItem('adminActiveTab', tabId);
+    
+    // Restaurer la position de scroll du nouvel onglet
+    setTimeout(() => {
+      const savedScroll = sessionStorage.getItem(`adminScroll:${tabId}`);
+      if (savedScroll) {
+        window.scrollTo(0, parseInt(savedScroll, 10));
+      } else {
+        window.scrollTo(0, 0);
+      }
+    }, 100);
+  };
+
+  // Sauvegarder la position de scroll avant de quitter la page
+  useEffect(() => {
+    const saveScrollOnUnload = () => {
+      if (activeTab) {
+        sessionStorage.setItem(`adminScroll:${activeTab}`, String(window.scrollY));
+      }
+    };
+
+    window.addEventListener('beforeunload', saveScrollOnUnload);
+    return () => window.removeEventListener('beforeunload', saveScrollOnUnload);
+  }, [activeTab]);
+
+  // Restaurer la position de scroll au premier rendu
+  useEffect(() => {
+    if (activeTab) {
+      const savedScroll = sessionStorage.getItem(`adminScroll:${activeTab}`);
+      if (savedScroll) {
+        setTimeout(() => {
+          window.scrollTo(0, parseInt(savedScroll, 10));
+        }, 100);
+      }
+    }
   }, []);
 
   const loadDashboardData = async () => {
@@ -144,7 +199,7 @@ const AdminDashboard = () => {
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleTabChange(tab.id)}
                 className={`${
                   activeTab === tab.id
                     ? 'border-blue-500 text-blue-600'
@@ -443,7 +498,11 @@ const AdminDashboard = () => {
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
                   {users.filter(user => user.role === 'wholesale_customer').map((user) => (
-                    <tr key={user.id}>
+                    <tr 
+                      key={user.id}
+                      onClick={() => setSelectedCustomer(user)}
+                      className="hover:bg-gray-50 cursor-pointer transition-colors"
+                    >
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm font-medium text-gray-900">
                           {user.firstName} {user.lastName}
@@ -456,8 +515,12 @@ const AdminDashboard = () => {
                         {user.company}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">
-                          Actif
+                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                          user.isValidated 
+                            ? 'bg-green-100 text-green-800' 
+                            : 'bg-yellow-100 text-yellow-800'
+                        }`}>
+                          {user.isValidated ? 'Actif' : 'En attente'}
                         </span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
@@ -468,6 +531,15 @@ const AdminDashboard = () => {
                 </tbody>
               </table>
             </div>
+            
+            {/* Modal des détails client */}
+            {selectedCustomer && (
+              <CustomerDetails
+                customer={selectedCustomer}
+                onClose={() => setSelectedCustomer(null)}
+                onUpdate={loadDashboardData}
+              />
+            )}
           </div>
         )}
 

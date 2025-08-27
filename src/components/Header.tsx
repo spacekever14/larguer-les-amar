@@ -21,7 +21,7 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
   ];
 
   const userNavigation = [
-    { name: 'Mon compte', key: 'profile' },
+    { name: 'Mon compte', key: 'account' },
     { name: 'Mes commandes', key: 'orders' },
   ];
 
@@ -89,7 +89,7 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
                 <div className="relative group">
                   <button className="flex items-center space-x-2 text-primary-200 hover:text-white transition-colors">
                     <User className="h-6 w-6" />
-                    <span className="hidden md:inline text-sm">{user.name}</span>
+                    <span className="hidden md:inline text-sm">{user.firstName}</span>
                   </button>
                   
                   <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg py-2 z-50 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200">

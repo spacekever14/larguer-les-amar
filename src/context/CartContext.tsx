@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CartItem, Product } from '../types';
 import { ordersApi } from '../services/api';
+import { calculateTotalPrice, calculateTierPrice } from '../utils/pricing';
 
 interface CartContextType {
   items: CartItem[];
@@ -75,7 +76,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const getTotalPrice = () => {
-  return items.reduce((total, item) => total + ((item.product.price || 0) * item.quantity), 0);
+    return items.reduce((total, item) => total + calculateTotalPrice(item.product, item.quantity), 0);
   };
 
   const getTotalItems = () => {
@@ -87,7 +88,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const orderItems = items.map(item => ({
         productId: item.product.id,
         quantity: item.quantity,
-        price: item.product.price
+        price: calculateTierPrice(item.product, item.quantity)
       }));
 
       await ordersApi.create({

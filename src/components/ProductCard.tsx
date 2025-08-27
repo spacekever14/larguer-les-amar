@@ -1,8 +1,9 @@
 import React from 'react';
-import { ShoppingCart, AlertTriangle, Check } from 'lucide-react';
+import { ShoppingCart, AlertTriangle, Check, TrendingDown } from 'lucide-react';
 import { Product, CustomCategory } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { calculateTierPrice, calculateSavings, getNextTier } from '../utils/pricing';
 
 interface ProductCardProps {
   product: Product;
@@ -143,13 +144,61 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
         </div>
 
         <div className="flex items-center justify-between mb-3">
-          <div>
+          <div className="flex-1">
             {canViewPrice ? (
-              <span className="text-xl font-bold text-primary-600">
-                {(product.price || 0).toFixed(2)} CAD
-              </span>
+              <div>
+                {/* Prix avec paliers */}
+                <div className="flex items-center gap-2">
+                  <span className="text-xl font-bold text-primary-600">
+                    {calculateTierPrice(product, quantity).toFixed(2)} CAD
+                  </span>
+                  {/* Afficher l'économie si applicable */}
+                  {(() => {
+                    const savings = calculateSavings(product, quantity);
+                    if (savings.amount > 0) {
+                      return (
+                        <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full flex items-center gap-1">
+                          <TrendingDown className="w-3 h-3" />
+                          -{savings.percentage.toFixed(0)}%
+                        </span>
+                      );
+                    }
+                    return null;
+                  })()}
+                </div>
+                
+                {/* Prix de base barré si différent */}
+                {(() => {
+                  const tierPrice = calculateTierPrice(product, quantity);
+                  const basePrice = product.price || 0;
+                  if (tierPrice < basePrice) {
+                    return (
+                      <div className="text-sm text-gray-500 line-through">
+                        Prix de base: {basePrice.toFixed(2)} CAD
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
+                
+                {/* Indication du prochain palier */}
+                {(() => {
+                  const nextTier = getNextTier(product, quantity);
+                  if (nextTier) {
+                    const qtyNeeded = nextTier.minQuantity - quantity;
+                    return (
+                      <div className="text-xs text-blue-600 mt-1">
+                        +{qtyNeeded} pour {nextTier.unitPrice.toFixed(2)} CAD/unité
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
+              </div>
             ) : (
-              <span className="text-lg text-gray-400">Prix sur demande</span>
+              <div>
+                <span className="text-lg text-gray-400">Prix sur demande</span>
+              </div>
             )}
           </div>
           <div className="text-right">

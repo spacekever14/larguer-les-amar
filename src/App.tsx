@@ -9,9 +9,10 @@ import RegisterPage from './components/RegisterPage';
 import CartPage from './components/CartPage';
 import OrdersPage from './components/OrdersPage';
 import AdminDashboard from './components/AdminDashboard';
+import AccountPage from './components/AccountPage';
 import { useAuth } from './context/AuthContext';
 
-type PageType = 'home' | 'catalog' | 'login' | 'register' | 'cart' | 'admin' | 'about' | 'profile' | 'orders' | 'checkout';
+type PageType = 'home' | 'catalog' | 'login' | 'register' | 'cart' | 'admin' | 'about' | 'profile' | 'orders' | 'checkout' | 'account';
 
 // Initialisation des catégories de base pour les mockData
 const initializeDefaultCategories = () => {
@@ -89,24 +90,29 @@ const AppContent: React.FC = () => {
     if (path === '/admin') return 'admin';
     if (path === '/about') return 'about';
     if (path === '/orders') return 'orders';
+    if (path === '/account') return 'account';
     return 'home';
   };
 
   const [currentPage, setCurrentPage] = useState<PageType>(() => {
-    // Restaurer la dernière page sauvegardée si cohérente
-    const saved = localStorage.getItem('lastPage');
-    if (saved && ['home','catalog','login','register','cart','admin','about','orders','checkout','profile'].includes(saved)) {
-      return saved as PageType;
-    }
-    return getPageFromUrl();
+    // Priorité à l'URL actuelle (pour les rafraîchissements)
+    const urlPage = getPageFromUrl();
+    
+    // Sauvegarder immédiatement cette page comme dernière page visitée
+    localStorage.setItem('lastPage', urlPage);
+    
+    return urlPage;
   });
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
 
   // Écouter les changements d'URL
   useEffect(() => {
     const handlePopState = () => {
-      setCurrentPage(getPageFromUrl());
-      // Restaurer éventuellement scroll sauvegardé si même path
+      const newPage = getPageFromUrl();
+      setCurrentPage(newPage);
+      localStorage.setItem('lastPage', newPage);
+      
+      // Restaurer scroll sauvegardé pour cette page
       const savedScroll = sessionStorage.getItem('scroll:' + window.location.pathname);
       if (savedScroll) {
         requestAnimationFrame(() => window.scrollTo(0, parseInt(savedScroll,10)));
@@ -142,6 +148,28 @@ const AppContent: React.FC = () => {
       requestAnimationFrame(() => window.scrollTo(0, parseInt(savedScroll,10)));
     }
   }, []);
+
+  // Redirection automatique pour les pages protégées
+  useEffect(() => {
+    if (!loading) {
+      if (currentPage === 'admin' && user?.role !== 'admin') {
+        setCurrentPage('home');
+        localStorage.setItem('lastPage', 'home');
+        const path = '/';
+        window.history.pushState({}, '', path);
+      } else if (currentPage === 'orders' && !user) {
+        setCurrentPage('login');
+        localStorage.setItem('lastPage', 'login');
+        const path = '/login';
+        window.history.pushState({}, '', path);
+      } else if (currentPage === 'account' && !user) {
+        setCurrentPage('login');
+        localStorage.setItem('lastPage', 'login');
+        const path = '/login';
+        window.history.pushState({}, '', path);
+      }
+    }
+  }, [loading, user, currentPage]);
 
   // Initialiser les catégories de base au chargement
   useEffect(() => {
@@ -180,14 +208,43 @@ const AppContent: React.FC = () => {
       case 'cart':
         return <CartPage onNavigate={handleNavigate} />;
       case 'orders':
-        return <OrdersPage onNavigate={handleNavigate} />;
-      case 'admin':
-        if (user?.role === 'admin') {
-          return <AdminDashboard />;
-        } else {
-          setCurrentPage('home');
-          return <HomePage onNavigate={handleNavigate} />;
+        if (loading) {
+          // Afficher un loader pendant la vérification d'authentification
+          return (
+            <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+              <div className="text-center">
+                <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600 mx-auto"></div>
+                <p className="mt-4 text-gray-600">Vérification de l'authentification...</p>
+              </div>
+            </div>
+          );
         }
+        return <OrdersPage onNavigate={handleNavigate} />;
+      case 'account':
+        if (loading) {
+          return (
+            <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+              <div className="text-center">
+                <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600 mx-auto"></div>
+                <p className="mt-4 text-gray-600">Chargement de votre compte...</p>
+              </div>
+            </div>
+          );
+        }
+        return <AccountPage />;
+      case 'admin':
+        if (loading) {
+          // Afficher un loader pendant la vérification d'authentification
+          return (
+            <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+              <div className="text-center">
+                <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600 mx-auto"></div>
+                <p className="mt-4 text-gray-600">Vérification de l'authentification...</p>
+              </div>
+            </div>
+          );
+        }
+        return <AdminDashboard />;
       case 'about':
         return (
           <div className="min-h-screen bg-gray-50 py-12">
