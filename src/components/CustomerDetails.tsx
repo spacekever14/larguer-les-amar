@@ -186,10 +186,6 @@ const CustomerDetails: React.FC<CustomerDetailsProps> = ({ customer, onClose, on
                 <p className="text-sm text-gray-900">{customer.businessName || 'Non renseigné'}</p>
               </div>
               <div>
-                <label className="text-sm font-medium text-gray-700">SIRET</label>
-                <p className="text-sm text-gray-900">{customer.siret || 'Non renseigné'}</p>
-              </div>
-              <div>
                 <label className="text-sm font-medium text-gray-700">NEQ</label>
                 <p className="text-sm text-gray-900">{customer.neq || 'Non renseigné'}</p>
               </div>

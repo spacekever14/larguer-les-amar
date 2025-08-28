@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { BarChart3, Package, Users, ShoppingBag, AlertTriangle, TrendingUp, UserCheck, UserX, Clock, Archive, FileText, Download } from 'lucide-react';
+import { BarChart3, Package, Users, ShoppingBag, AlertTriangle, TrendingUp, UserCheck, UserX, Clock, Archive, FileText, Download, Search, SortAsc, SortDesc } from 'lucide-react';
 import { adminApi, productsApi } from '../services/api';
 import { Product, User, Order, StockAlert, AccountRequest } from '../types';
 import ProductManagement from './ProductManagement';
@@ -27,6 +27,11 @@ const AdminDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedCustomer, setSelectedCustomer] = useState<User | null>(null);
+  
+  // États pour la recherche et le tri des clients
+  const [customerSearchTerm, setCustomerSearchTerm] = useState('');
+  const [customerSortField, setCustomerSortField] = useState<'name' | 'email' | 'company' | 'status' | 'date'>('name');
+  const [customerSortDirection, setCustomerSortDirection] = useState<'asc' | 'desc'>('asc');
 
   useEffect(() => {
     loadDashboardData();
@@ -97,6 +102,68 @@ const AdminDashboard = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Fonctions pour la recherche et le tri des clients
+  const handleCustomerSort = (field: 'name' | 'email' | 'company' | 'status' | 'date') => {
+    if (customerSortField === field) {
+      setCustomerSortDirection(customerSortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setCustomerSortField(field);
+      setCustomerSortDirection('asc');
+    }
+  };
+
+  const getFilteredAndSortedCustomers = () => {
+    let filteredCustomers = users.filter(user => user.role === 'wholesale_customer');
+
+    // Appliquer la recherche
+    if (customerSearchTerm) {
+      const searchLower = customerSearchTerm.toLowerCase();
+      filteredCustomers = filteredCustomers.filter(user => 
+        `${user.firstName} ${user.lastName}`.toLowerCase().includes(searchLower) ||
+        user.email.toLowerCase().includes(searchLower) ||
+        (user.company || '').toLowerCase().includes(searchLower)
+      );
+    }
+
+    // Appliquer le tri
+    filteredCustomers.sort((a, b) => {
+      let aValue: string | number;
+      let bValue: string | number;
+
+      switch (customerSortField) {
+        case 'name':
+          aValue = `${a.firstName} ${a.lastName}`.toLowerCase();
+          bValue = `${b.firstName} ${b.lastName}`.toLowerCase();
+          break;
+        case 'email':
+          aValue = a.email.toLowerCase();
+          bValue = b.email.toLowerCase();
+          break;
+        case 'company':
+          aValue = (a.company || '').toLowerCase();
+          bValue = (b.company || '').toLowerCase();
+          break;
+        case 'status':
+          aValue = a.isValidated ? 'actif' : 'en attente';
+          bValue = b.isValidated ? 'actif' : 'en attente';
+          break;
+        case 'date':
+          aValue = new Date(a.createdAt || '').getTime();
+          bValue = new Date(b.createdAt || '').getTime();
+          break;
+        default:
+          aValue = 0;
+          bValue = 0;
+      }
+
+      if (aValue < bValue) return customerSortDirection === 'asc' ? -1 : 1;
+      if (aValue > bValue) return customerSortDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+
+    return filteredCustomers;
   };
 
   const stockAlerts: StockAlert[] = products
@@ -474,30 +541,97 @@ const AdminDashboard = () => {
         {/* Customers Tab */}
         {activeTab === 'customers' && (
           <div className="mt-8">
-            <h2 className="text-xl font-semibold text-gray-900 mb-6">Gestion des Clients</h2>
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-xl font-semibold text-gray-900">Gestion des Clients</h2>
+              
+              {/* Barre de recherche */}
+              <div className="relative max-w-md">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <Search className="h-5 w-5 text-gray-400" />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Rechercher un client..."
+                  value={customerSearchTerm}
+                  onChange={(e) => setCustomerSearchTerm(e.target.value)}
+                  className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+            </div>
+
             <div className="overflow-hidden shadow ring-1 ring-black ring-opacity-5 md:rounded-lg">
               <table className="min-w-full divide-y divide-gray-300">
                 <thead className="bg-gray-50">
                   <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Client
+                    <th 
+                      onClick={() => handleCustomerSort('name')}
+                      className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors"
+                    >
+                      <div className="flex items-center space-x-1">
+                        <span>Client</span>
+                        {customerSortField === 'name' && (
+                          customerSortDirection === 'asc' ? 
+                            <SortAsc className="h-4 w-4" /> : 
+                            <SortDesc className="h-4 w-4" />
+                        )}
+                      </div>
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Email
+                    <th 
+                      onClick={() => handleCustomerSort('email')}
+                      className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors"
+                    >
+                      <div className="flex items-center space-x-1">
+                        <span>Email</span>
+                        {customerSortField === 'email' && (
+                          customerSortDirection === 'asc' ? 
+                            <SortAsc className="h-4 w-4" /> : 
+                            <SortDesc className="h-4 w-4" />
+                        )}
+                      </div>
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Entreprise
+                    <th 
+                      onClick={() => handleCustomerSort('company')}
+                      className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors"
+                    >
+                      <div className="flex items-center space-x-1">
+                        <span>Entreprise</span>
+                        {customerSortField === 'company' && (
+                          customerSortDirection === 'asc' ? 
+                            <SortAsc className="h-4 w-4" /> : 
+                            <SortDesc className="h-4 w-4" />
+                        )}
+                      </div>
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Statut
+                    <th 
+                      onClick={() => handleCustomerSort('status')}
+                      className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors"
+                    >
+                      <div className="flex items-center space-x-1">
+                        <span>Statut</span>
+                        {customerSortField === 'status' && (
+                          customerSortDirection === 'asc' ? 
+                            <SortAsc className="h-4 w-4" /> : 
+                            <SortDesc className="h-4 w-4" />
+                        )}
+                      </div>
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Date d\'inscription
+                    <th 
+                      onClick={() => handleCustomerSort('date')}
+                      className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors"
+                    >
+                      <div className="flex items-center space-x-1">
+                        <span>Date d'inscription</span>
+                        {customerSortField === 'date' && (
+                          customerSortDirection === 'asc' ? 
+                            <SortAsc className="h-4 w-4" /> : 
+                            <SortDesc className="h-4 w-4" />
+                        )}
+                      </div>
                     </th>
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
-                  {users.filter(user => user.role === 'wholesale_customer').map((user) => (
+                  {getFilteredAndSortedCustomers().map((user) => (
                     <tr 
                       key={user.id}
                       onClick={() => setSelectedCustomer(user)}
@@ -530,6 +664,18 @@ const AdminDashboard = () => {
                   ))}
                 </tbody>
               </table>
+              
+              {/* Affichage du nombre de résultats */}
+              <div className="bg-gray-50 px-6 py-3 border-t border-gray-200">
+                <p className="text-sm text-gray-700">
+                  {getFilteredAndSortedCustomers().length} client(s) trouvé(s)
+                  {customerSearchTerm && (
+                    <span className="ml-2">
+                      pour "{customerSearchTerm}"
+                    </span>
+                  )}
+                </p>
+              </div>
             </div>
             
             {/* Modal des détails client */}
