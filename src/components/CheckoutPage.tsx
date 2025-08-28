@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { 
   ArrowLeft, CreditCard, MapPin, User, Phone, Mail, 
-  Building, Calendar, Lock, Check, AlertCircle 
+  Building, Lock, Check, AlertCircle 
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -34,7 +34,7 @@ interface PaymentData {
   shippingCountry: string;
   
   // Informations de paiement
-  paymentMethod: 'credit_card' | 'invoice' | 'bank_transfer';
+  paymentMethod: 'credit_card' | 'bank_transfer';
   cardNumber: string;
   expiryDate: string;
   cvv: string;
@@ -151,7 +151,7 @@ const CheckoutPage: React.FC<CheckoutPageProps> = ({ onNavigate }) => {
         await handleStripePayment();
       } else {
         // Pour les autres méthodes (facture, virement), créer la commande directement
-        const success = await checkout();
+        const success = await checkout(paymentData.paymentMethod);
         if (success) {
           alert('Commande passée avec succès ! Vous allez recevoir un email de confirmation.');
           onNavigate('account');
@@ -632,26 +632,6 @@ Veuillez vérifier vos informations de carte et réessayer.`);
                       </label>
 
                       <label className={`border-2 rounded-lg p-4 cursor-pointer transition-colors ${
-                        paymentData.paymentMethod === 'invoice' 
-                          ? 'border-emerald-500 bg-emerald-50' 
-                          : 'border-gray-300 hover:border-gray-400'
-                      }`}>
-                        <input
-                          type="radio"
-                          name="paymentMethod"
-                          value="invoice"
-                          checked={paymentData.paymentMethod === 'invoice'}
-                          onChange={(e) => handleInputChange('paymentMethod', e.target.value as 'invoice')}
-                          className="sr-only"
-                        />
-                        <div className="text-center">
-                          <Calendar className="h-8 w-8 mx-auto mb-2 text-gray-600" />
-                          <div className="font-medium">Facture 30 jours</div>
-                          <div className="text-sm text-gray-500">Paiement à terme</div>
-                        </div>
-                      </label>
-
-                      <label className={`border-2 rounded-lg p-4 cursor-pointer transition-colors ${
                         paymentData.paymentMethod === 'bank_transfer' 
                           ? 'border-emerald-500 bg-emerald-50' 
                           : 'border-gray-300 hover:border-gray-400'
@@ -755,19 +735,6 @@ Veuillez vérifier vos informations de carte et réessayer.`);
                       </div>
                     )}
 
-                    {/* Information facture 30 jours */}
-                    {paymentData.paymentMethod === 'invoice' && (
-                      <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                        <div className="flex items-start">
-                          <Calendar className="h-5 w-5 text-blue-600 mr-3 mt-0.5" />
-                          <div className="text-sm text-blue-800">
-                            <strong>Paiement à 30 jours:</strong> Une facture sera générée et envoyée par email. 
-                            Le paiement sera dû dans les 30 jours suivant la livraison.
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
                     {/* Information virement bancaire */}
                     {paymentData.paymentMethod === 'bank_transfer' && (
                       <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg">
@@ -838,7 +805,6 @@ Veuillez vérifier vos informations de carte et réessayer.`);
                         {paymentData.paymentMethod === 'credit_card' && (
                           <>Carte de crédit se terminant par {paymentData.cardNumber.slice(-4)}</>
                         )}
-                        {paymentData.paymentMethod === 'invoice' && <>Facture à 30 jours</>}
                         {paymentData.paymentMethod === 'bank_transfer' && <>Virement bancaire</>}
                       </div>
                     </div>

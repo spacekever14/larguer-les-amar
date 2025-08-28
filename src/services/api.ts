@@ -331,6 +331,7 @@ export const ordersApi = {
       price: number;
     }>;
     total: number;
+    paymentMethod?: string;
   }) => {
     const response = await api.post('/orders', orderData);
     return response.data;

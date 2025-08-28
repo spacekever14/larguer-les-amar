@@ -12,6 +12,7 @@ import { Order, Invoice } from '../types';
 import PreferencesManager from './PreferencesManager';
 import OrderHistoryModal from './OrderHistoryModal';
 import InvoiceTemplate from './InvoiceTemplate';
+import CertificateManager from './CertificateManager';
 
 const AccountPage: React.FC = () => {
   const { user } = useAuth();
@@ -408,13 +409,6 @@ const AccountPage: React.FC = () => {
   // Utiliser userProfile s'il est disponible, sinon fallback vers user
   const currentUser = userProfile || user;
 
-  // Vérifier l'accès à l'onglet documents selon le rôle
-  useEffect(() => {
-    if (activeTab === 'documents' && currentUser?.role !== 'admin') {
-      setActiveTab('overview');
-    }
-  }, [activeTab, currentUser?.role]);
-
   if (!currentUser) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -443,7 +437,7 @@ const AccountPage: React.FC = () => {
     { id: 'preferences', label: 'Préférences', icon: Settings }
   ];
 
-  // Ajouter l'onglet Documents uniquement pour les administrateurs
+  // L'onglet Documents est accessible uniquement aux administrateurs
   const tabs = currentUser?.role === 'admin' 
     ? [...baseTabs, { id: 'documents', label: 'Documents', icon: FileText }]
     : baseTabs;
@@ -1033,42 +1027,8 @@ const AccountPage: React.FC = () => {
       )}
 
       {activeTab === 'documents' && (
-        <div className="space-y-6">
-          <div className="bg-white rounded-lg shadow-sm border">
-            <div className="p-6 border-b border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900">Certificats et Licences</h3>
-            </div>
-            
-            <div className="p-6">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between p-4 border border-gray-200 rounded-lg">
-                  <div className="flex items-center space-x-3">
-                    <CheckCircle className="h-6 w-6 text-green-600" />
-                    <div>
-                      <h4 className="text-sm font-medium text-gray-900">Certification ACIA</h4>
-                      <p className="text-xs text-gray-500">Valide jusqu'au 31/12/2024</p>
-                    </div>
-                  </div>
-                  <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full">
-                    Actif
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between p-4 border border-gray-200 rounded-lg">
-                  <div className="flex items-center space-x-3">
-                    <CheckCircle className="h-6 w-6 text-green-600" />
-                    <div>
-                      <h4 className="text-sm font-medium text-gray-900">Licence d'importation</h4>
-                      <p className="text-xs text-gray-500">Valide jusqu'au 15/06/2024</p>
-                    </div>
-                  </div>
-                  <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full">
-                    Actif
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="bg-white rounded-lg shadow-sm border p-6">
+          <CertificateManager />
         </div>
       )}
 

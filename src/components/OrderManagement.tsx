@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Search, Filter, Eye, Package, X,
-  Calendar, DollarSign, User, Phone, MapPin, Clock
+  Calendar, DollarSign, User, Phone, MapPin, Clock, CreditCard
 } from 'lucide-react';
 import { Order, OrderStatus, Product, User as CustomerUser } from '../types';
 
@@ -9,31 +9,48 @@ interface OrderManagementProps {
   orders: Order[];
   products: Product[];
   customers: CustomerUser[];
-  onOrdersChange?: () => void; // Optionnel car pas utilisé actuellement
+  onOrdersChange?: () => void;
+}
+
+// Interface pour les commandes du backend
+interface BackendOrder {
+  id: number;
+  status: string;
+  total: number;
+  createdAt: string;
+  paymentMethod: string;
+  customer: {
+    firstName: string;
+    lastName: string;
+    company: string;
+  };
+  items: Array<{
+    productId: number;
+    productName: string;
+    quantity: number;
+    price: number;
+  }>;
 }
 
 const OrderManagement: React.FC<OrderManagementProps> = ({ 
-  orders = [], // Valeur par défaut
-  products = [], 
-  customers = []
-  // onOrdersChange supprimé car non utilisé
+  orders = [],
+  onOrdersChange
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<OrderStatus | 'all'>('all');
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<BackendOrder | null>(null);
   const [showOrderDetails, setShowOrderDetails] = useState(false);
   
-  // État local pour gérer les commandes et permettre les mises à jour
-  const [localOrders, setLocalOrders] = useState<Order[]>([]);
+  // État local pour gérer les commandes
+  const [localOrders, setLocalOrders] = useState<BackendOrder[]>([]);
 
-  // Vérification des données d'entrée
-  const safeOrders = Array.isArray(orders) ? orders : [];
-  const safeProducts = Array.isArray(products) ? products : [];
-  const safeCustomers = Array.isArray(customers) ? customers : [];
-
-  // Synchroniser les commandes locales avec les props
+  // Convertir les commandes au format attendu
   useEffect(() => {
-    setLocalOrders(safeOrders);
+    const convertedOrders = (orders as any[]).map(order => ({
+      ...order,
+      status: order.status || 'pending'
+    }));
+    setLocalOrders(convertedOrders);
   }, [orders]);
 
   const statusColors: Record<OrderStatus, string> = {
@@ -55,10 +72,14 @@ const OrderManagement: React.FC<OrderManagementProps> = ({
   };
 
   const filteredOrders = localOrders.filter(order => {
+    const customerName = `${order.customer?.firstName || ''} ${order.customer?.lastName || ''}`.toLowerCase();
+    const companyName = (order.customer?.company || '').toLowerCase();
+    const searchLower = searchTerm.toLowerCase();
+    
     const matchesSearch = 
       order.id.toString().includes(searchTerm) ||
-      (order.customerEmail && order.customerEmail.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (order.shippingAddress?.name && order.shippingAddress.name.toLowerCase().includes(searchTerm.toLowerCase()));
+      customerName.includes(searchLower) ||
+      companyName.includes(searchLower);
     
     const matchesStatus = statusFilter === 'all' || order.status === statusFilter;
     
@@ -81,40 +102,19 @@ const OrderManagement: React.FC<OrderManagementProps> = ({
         setSelectedOrder(prev => prev ? { ...prev, status: newStatus } : null);
       }
       
-      // Simuler une mise à jour du statut
       console.log(`Mise à jour commande ${orderId} vers statut ${newStatus}`);
       
-      // Dans un vrai scénario, on ferait un appel API
+      // TODO: Appel API pour mettre à jour le statut
       // await adminApi.updateOrderStatus(orderId, newStatus);
       
-      // Afficher une notification de succès (optionnel)
       console.log(`Commande #${orderId} mise à jour avec succès vers: ${statusLabels[newStatus]}`);
     } catch (error) {
       console.error('Erreur lors de la mise à jour du statut de la commande:', error);
-      // En cas d'erreur, restaurer l'état précédent
-      setLocalOrders(safeOrders);
+      // En cas d'erreur, recharger les données
+      if (onOrdersChange) {
+        onOrdersChange();
+      }
     }
-  };
-
-  const getCustomerInfo = (email: string) => {
-    return safeCustomers.find(customer => customer.email === email);
-  };
-
-  const getProductInfo = (productId: number) => {
-    return safeProducts.find(product => product.id === productId);
-  };
-
-  const getOrderTotal = (order: Order) => {
-    if (order.items && order.items.length > 0) {
-      return order.items.reduce((total, item) => {
-        // Vérifier que item.product existe et a un prix
-        if (item.product && typeof item.product.price === 'number') {
-          return total + (item.product.price * item.quantity);
-        }
-        return total;
-      }, 0);
-    }
-    return order.total || 0;
   };
 
   const formatDate = (dateString: string) => {
@@ -244,7 +244,7 @@ const OrderManagement: React.FC<OrderManagementProps> = ({
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
               {filteredOrders.map((order) => {
-                const total = getOrderTotal(order);
+                const total = order.total || 0;
                 
                 return (
                   <tr key={order.id} className="hover:bg-gray-50">
@@ -267,10 +267,10 @@ const OrderManagement: React.FC<OrderManagementProps> = ({
                         <User className="h-5 w-5 text-gray-400 mr-2" />
                         <div>
                           <div className="text-sm font-medium text-gray-900">
-                            {order.shippingAddress?.name || 'N/A'}
+                            {order.customer?.firstName} {order.customer?.lastName}
                           </div>
                           <div className="text-sm text-gray-500">
-                            {order.customerEmail || 'N/A'}
+                            {order.customer?.company || 'N/A'}
                           </div>
                         </div>
                       </div>
@@ -294,7 +294,7 @@ const OrderManagement: React.FC<OrderManagementProps> = ({
                       <select
                         value={order.status}
                         onChange={(e) => handleStatusChange(order.id, e.target.value as OrderStatus)}
-                        className={`text-xs font-semibold px-2 py-1 rounded-full border-0 ${statusColors[order.status]}`}
+                        className={`text-xs font-semibold px-2 py-1 rounded-full border-0 ${statusColors[order.status as OrderStatus] || 'bg-gray-100 text-gray-800'}`}
                       >
                         <option value="pending">En attente</option>
                         <option value="confirmed">Confirmée</option>
@@ -341,8 +341,6 @@ const OrderManagement: React.FC<OrderManagementProps> = ({
       {showOrderDetails && selectedOrder && (
         <OrderDetailsModal
           order={selectedOrder}
-          customer={getCustomerInfo(selectedOrder.customerEmail || '')}
-          getProductInfo={getProductInfo}
           onClose={() => {
             setShowOrderDetails(false);
             setSelectedOrder(null);
@@ -358,9 +356,7 @@ const OrderManagement: React.FC<OrderManagementProps> = ({
 
 // Order Details Modal Component
 interface OrderDetailsModalProps {
-  order: Order;
-  customer?: CustomerUser;
-  getProductInfo: (productId: number) => Product | undefined;
+  order: BackendOrder;
   onClose: () => void;
   onStatusChange: (orderId: number, status: OrderStatus) => void;
   statusColors: Record<OrderStatus, string>;
@@ -376,12 +372,27 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
 }) => {
   const total = order.items ? 
     order.items.reduce((sum, item) => {
-      if (item.product && typeof item.product.price === 'number') {
-        return sum + (item.product.price * item.quantity);
-      }
-      return sum;
+      return sum + (item.price * item.quantity);
     }, 0) : 
     order.total;
+
+  // Fonction pour formater le type de paiement
+  const formatPaymentMethod = (method: string) => {
+    switch (method) {
+      case 'credit_card':
+        return 'Carte de crédit';
+      case 'debit_card':
+        return 'Carte de débit';
+      case 'paypal':
+        return 'PayPal';
+      case 'bank_transfer':
+        return 'Virement bancaire';
+      case 'cash':
+        return 'Espèces';
+      default:
+        return method || 'Non spécifié';
+    }
+  };
 
   return (
     <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
@@ -403,8 +414,8 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
               <div className="bg-gray-50 p-4 rounded-lg">
                 <div className="flex items-center justify-between mb-3">
                   <h4 className="font-medium text-gray-900">Statut de la commande</h4>
-                  <span className={`px-2 py-1 text-xs font-semibold rounded-full ${statusColors[order.status]}`}>
-                    {statusLabels[order.status]}
+                  <span className={`px-2 py-1 text-xs font-semibold rounded-full ${statusColors[order.status as OrderStatus] || 'bg-gray-100 text-gray-800'}`}>
+                    {statusLabels[order.status as OrderStatus] || order.status}
                   </span>
                 </div>
                 
@@ -441,21 +452,18 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                       </thead>
                       <tbody className="divide-y divide-gray-200">
                         {order.items.map((item, index) => {
-                          // Vérifier que item.product existe
-                          if (!item.product) return null;
-                          
                           return (
                             <tr key={index}>
                               <td className="px-4 py-3">
                                 <div className="flex items-center">
                                   <img
-                                    src={item.product.imageUrl || '/images/larguer-les-amar-logo.png'}
-                                    alt={item.product.name}
+                                    src={'/images/larguer-les-amar-logo.png'}
+                                    alt={item.productName}
                                     className="h-10 w-10 rounded-lg object-cover mr-3"
                                   />
                                   <div>
-                                    <div className="text-sm font-medium text-gray-900">{item.product.name}</div>
-                                    <div className="text-sm text-gray-500">SKU: {item.product.sku || 'N/A'}</div>
+                                    <div className="text-sm font-medium text-gray-900">{item.productName}</div>
+                                    <div className="text-sm text-gray-500">ID: {item.productId}</div>
                                   </div>
                                 </div>
                               </td>
@@ -463,10 +471,10 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                                 {item.quantity}
                               </td>
                               <td className="px-4 py-3 text-right text-sm text-gray-900">
-                                {item.product.price ? item.product.price.toFixed(2) : '0.00'} CAD
+                                {item.price.toFixed(2)} CAD
                               </td>
                               <td className="px-4 py-3 text-right text-sm font-medium text-gray-900">
-                                {item.product.price ? (item.product.price * item.quantity).toFixed(2) : '0.00'} CAD
+                                {(item.price * item.quantity).toFixed(2)} CAD
                               </td>
                             </tr>
                           );
@@ -501,31 +509,40 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 <div className="space-y-2 text-sm">
                   <div className="flex items-center">
                     <User className="h-4 w-4 text-gray-400 mr-2" />
-                    <span>{order.shippingAddress?.name || 'N/A'}</span>
+                    <span>{order.customer?.firstName} {order.customer?.lastName}</span>
                   </div>
                   <div className="flex items-center">
                     <Phone className="h-4 w-4 text-gray-400 mr-2" />
-                    <span>{order.shippingAddress?.phone || 'N/A'}</span>
+                    <span>{order.customer?.company || 'N/A'}</span>
                   </div>
                   <div className="flex items-center">
                     <MapPin className="h-4 w-4 text-gray-400 mr-2" />
-                    <span>{order.customerEmail || 'N/A'}</span>
+                    <span>Entreprise</span>
                   </div>
                 </div>
               </div>
 
-              {/* Shipping Address */}
-              {order.shippingAddress && (
-                <div className="bg-gray-50 p-4 rounded-lg">
-                  <h4 className="font-medium text-gray-900 mb-3">Adresse de livraison</h4>
-                  <div className="text-sm text-gray-700">
-                    <p>{order.shippingAddress.name}</p>
-                    <p>{order.shippingAddress.address}</p>
-                    <p>{order.shippingAddress.city}, {order.shippingAddress.postalCode}</p>
-                    <p>{order.shippingAddress.country}</p>
+              {/* Order Summary */}
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <h4 className="font-medium text-gray-900 mb-3">Résumé de commande</h4>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span>Articles:</span>
+                    <span>{order.items?.length || 0}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="flex items-center">
+                      <CreditCard className="h-4 w-4 text-gray-400 mr-2" />
+                      Type de paiement:
+                    </span>
+                    <span>{formatPaymentMethod(order.paymentMethod)}</span>
+                  </div>
+                  <div className="flex justify-between font-medium">
+                    <span>Total:</span>
+                    <span>{total.toFixed(2)} CAD</span>
                   </div>
                 </div>
-              )}
+              </div>
 
               {/* Order Timeline */}
               <div className="bg-gray-50 p-4 rounded-lg">
@@ -535,12 +552,6 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                     <Clock className="h-4 w-4 text-gray-400 mr-2" />
                     <span>Créée le {new Date(order.createdAt).toLocaleDateString('fr-CA')}</span>
                   </div>
-                  {order.updatedAt && (
-                    <div className="flex items-center">
-                      <Clock className="h-4 w-4 text-gray-400 mr-2" />
-                      <span>Mise à jour le {new Date(order.updatedAt).toLocaleDateString('fr-CA')}</span>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>

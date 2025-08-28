@@ -11,7 +11,7 @@ interface CartContextType {
   clearCart: () => void;
   getTotalPrice: () => number;
   getTotalItems: () => number;
-  checkout: () => Promise<boolean>;
+  checkout: (paymentMethod?: string) => Promise<boolean>;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -83,7 +83,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return items.reduce((total, item) => total + item.quantity, 0);
   };
 
-  const checkout = async (): Promise<boolean> => {
+  const checkout = async (paymentMethod: string = 'credit_card'): Promise<boolean> => {
     try {
       const orderItems = items.map(item => ({
         productId: item.product.id,
@@ -93,7 +93,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       await ordersApi.create({
         items: orderItems,
-        total: getTotalPrice()
+        total: getTotalPrice(),
+        paymentMethod: paymentMethod
       });
 
       clearCart();

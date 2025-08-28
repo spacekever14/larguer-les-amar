@@ -57,6 +57,40 @@ const upload = multer({
   }
 });
 
+// Configuration multer pour les certificats PDF
+const pdfStorage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    const uploadPath = path.join(__dirname, 'uploads', 'certificates');
+    // Créer le dossier s'il n'existe pas
+    if (!fs.existsSync(uploadPath)) {
+      fs.mkdirSync(uploadPath, { recursive: true });
+    }
+    cb(null, uploadPath);
+  },
+  filename: function (req, file, cb) {
+    // Générer un nom de fichier unique pour le certificat
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, 'certificate-' + uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+// Filtrer pour accepter seulement les PDF
+const pdfFilter = (req, file, cb) => {
+  if (file.mimetype === 'application/pdf') {
+    cb(null, true);
+  } else {
+    cb(new Error('Seuls les fichiers PDF sont autorisés!'), false);
+  }
+};
+
+const uploadPDF = multer({ 
+  storage: pdfStorage,
+  fileFilter: pdfFilter,
+  limits: {
+    fileSize: 10 * 1024 * 1024 // Limite à 10MB pour les PDF
+  }
+});
+
 // Initialiser la base de données SQLite
 const db = new sqlite3.Database('./database.sqlite', (err) => {
   if (err) {
@@ -210,6 +244,26 @@ db.serialize(() => {
       userId INTEGER NOT NULL,
       notifications TEXT DEFAULT '{}',
       delivery TEXT DEFAULT '{}',
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (userId) REFERENCES users (id)
+    )
+  `);
+
+  // Table des certificats et licences
+  db.run(`
+    CREATE TABLE IF NOT EXISTS certificates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      userId INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL, -- 'certificate' ou 'license'
+      description TEXT,
+      issueDate DATE,
+      expiryDate DATE,
+      issuer TEXT,
+      certificateNumber TEXT,
+      status TEXT DEFAULT 'active', -- 'active', 'expired', 'suspended'
+      documentPath TEXT, -- chemin vers le fichier PDF
       createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
       updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (userId) REFERENCES users (id)
@@ -768,7 +822,7 @@ app.delete('/api/products/:id', authenticateToken, (req, res) => {
 // Routes des commandes
 app.post('/api/orders', authenticateToken, (req, res) => {
   try {
-    const { items, total } = req.body;
+    const { items, total, paymentMethod = 'credit_card' } = req.body;
     const userId = req.user.userId;
 
     // Vérifier que l'utilisateur est validé ou admin
@@ -778,7 +832,7 @@ app.post('/api/orders', authenticateToken, (req, res) => {
       }
 
       // Créer la commande
-      db.run('INSERT INTO orders (userId, total) VALUES (?, ?)', [userId, total], function(err) {
+      db.run('INSERT INTO orders (userId, total, paymentMethod) VALUES (?, ?, ?)', [userId, total, paymentMethod], function(err) {
         if (err) {
           return res.status(500).json({ error: 'Erreur lors de la création de la commande' });
         }
@@ -984,6 +1038,7 @@ app.get('/api/admin/orders', authenticateToken, (req, res) => {
           status: row.status,
           total: row.total,
           createdAt: row.createdAt,
+          paymentMethod: row.paymentMethod,
           customer: {
             firstName: row.firstName,
             lastName: row.lastName,
@@ -1322,9 +1377,236 @@ app.patch('/api/invoices/:id/status', authenticateToken, (req, res) => {
   });
 });
 
+// ========================
+// ROUTES CERTIFICATS ET LICENCES
+// ========================
+
+// Route pour récupérer les certificats et licences d'un utilisateur
+app.get('/api/certificates', authenticateToken, (req, res) => {
+  // Vérifier que l'utilisateur est administrateur
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès non autorisé. Seuls les administrateurs peuvent accéder aux certificats.' });
+  }
+
+  const userId = req.user.userId;
+  
+  db.all(`
+    SELECT * FROM certificates 
+    WHERE userId = ? 
+    ORDER BY createdAt DESC
+  `, [userId], (err, certificates) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la récupération des certificats' });
+    }
+    res.json(certificates);
+  });
+});
+
+// Route pour ajouter un nouveau certificat/licence
+app.post('/api/certificates', authenticateToken, (req, res) => {
+  // Vérifier que l'utilisateur est administrateur
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès non autorisé. Seuls les administrateurs peuvent ajouter des certificats.' });
+  }
+
+  const userId = req.user.userId;
+  const { name, type, description, issueDate, expiryDate, issuer, certificateNumber } = req.body;
+  
+  if (!name || !type) {
+    return res.status(400).json({ error: 'Le nom et le type sont requis' });
+  }
+  
+  db.run(`
+    INSERT INTO certificates (userId, name, type, description, issueDate, expiryDate, issuer, certificateNumber)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `, [userId, name, type, description, issueDate, expiryDate, issuer, certificateNumber], function(err) {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la création du certificat' });
+    }
+    
+    // Récupérer le certificat créé
+    db.get('SELECT * FROM certificates WHERE id = ?', [this.lastID], (err, certificate) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur lors de la récupération du certificat créé' });
+      }
+      res.status(201).json(certificate);
+    });
+  });
+});
+
+// Route pour mettre à jour un certificat/licence
+app.put('/api/certificates/:id', authenticateToken, (req, res) => {
+  // Vérifier que l'utilisateur est administrateur
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès non autorisé. Seuls les administrateurs peuvent modifier des certificats.' });
+  }
+
+  const userId = req.user.userId;
+  const certificateId = req.params.id;
+  const { name, type, description, issueDate, expiryDate, issuer, certificateNumber, status } = req.body;
+  
+  db.run(`
+    UPDATE certificates 
+    SET name = ?, type = ?, description = ?, issueDate = ?, expiryDate = ?, 
+        issuer = ?, certificateNumber = ?, status = ?, updatedAt = CURRENT_TIMESTAMP
+    WHERE id = ? AND userId = ?
+  `, [name, type, description, issueDate, expiryDate, issuer, certificateNumber, status, certificateId, userId], function(err) {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la mise à jour du certificat' });
+    }
+    
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Certificat non trouvé' });
+    }
+    
+    // Récupérer le certificat mis à jour
+    db.get('SELECT * FROM certificates WHERE id = ?', [certificateId], (err, certificate) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur lors de la récupération du certificat mis à jour' });
+      }
+      res.json(certificate);
+    });
+  });
+});
+
+// Route pour supprimer un certificat/licence
+app.delete('/api/certificates/:id', authenticateToken, (req, res) => {
+  // Vérifier que l'utilisateur est administrateur
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès non autorisé. Seuls les administrateurs peuvent supprimer des certificats.' });
+  }
+
+  const userId = req.user.userId;
+  const certificateId = req.params.id;
+  
+  // D'abord récupérer les informations du certificat pour supprimer le fichier si nécessaire
+  db.get('SELECT documentPath FROM certificates WHERE id = ? AND userId = ?', [certificateId, userId], (err, certificate) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la récupération du certificat' });
+    }
+    
+    if (!certificate) {
+      return res.status(404).json({ error: 'Certificat non trouvé' });
+    }
+    
+    // Supprimer le certificat de la base de données
+    db.run('DELETE FROM certificates WHERE id = ? AND userId = ?', [certificateId, userId], function(err) {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur lors de la suppression du certificat' });
+      }
+      
+      // Optionnel : supprimer le fichier physique
+      if (certificate.documentPath) {
+        const fs = require('fs');
+        const path = require('path');
+        const filePath = path.join(__dirname, certificate.documentPath);
+        
+        fs.unlink(filePath, (err) => {
+          if (err) {
+            console.warn('Erreur lors de la suppression du fichier:', err);
+          }
+        });
+      }
+      
+      res.json({ message: 'Certificat supprimé avec succès' });
+    });
+  });
+});
+
+// Route pour upload de PDF de certificat
+app.post('/api/certificates/:id/upload', authenticateToken, uploadPDF.single('certificate'), (req, res) => {
+  try {
+    // Vérifier que l'utilisateur est administrateur
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Accès non autorisé. Seuls les administrateurs peuvent uploader des certificats.' });
+    }
+
+    const userId = req.user.userId;
+    const certificateId = req.params.id;
+    
+    if (!req.file) {
+      return res.status(400).json({ error: 'Aucun fichier PDF uploadé' });
+    }
+
+    // Mettre à jour le chemin du document dans la base de données
+    const documentPath = `/uploads/certificates/${req.file.filename}`;
+    
+    db.run(
+      'UPDATE certificates SET documentPath = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ? AND userId = ?',
+      [documentPath, certificateId, userId],
+      function(err) {
+        if (err) {
+          return res.status(500).json({ error: 'Erreur lors de la mise à jour du certificat' });
+        }
+        
+        if (this.changes === 0) {
+          return res.status(404).json({ error: 'Certificat non trouvé' });
+        }
+        
+        res.json({ 
+          message: 'Fichier PDF uploadé avec succès',
+          documentPath: documentPath,
+          filename: req.file.filename
+        });
+      }
+    );
+  } catch (error) {
+    console.error('Erreur lors de l\'upload du certificat:', error);
+    res.status(500).json({ error: 'Erreur serveur lors de l\'upload' });
+  }
+});
+
+// Route pour télécharger un certificat PDF
+app.get('/api/certificates/:id/download', authenticateToken, (req, res) => {
+  // Vérifier que l'utilisateur est administrateur
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès non autorisé. Seuls les administrateurs peuvent télécharger des certificats.' });
+  }
+
+  const userId = req.user.userId;
+  const certificateId = req.params.id;
+  
+  db.get(
+    'SELECT name, documentPath FROM certificates WHERE id = ? AND userId = ?',
+    [certificateId, userId],
+    (err, certificate) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur lors de la récupération du certificat' });
+      }
+      
+      if (!certificate) {
+        return res.status(404).json({ error: 'Certificat non trouvé' });
+      }
+      
+      if (!certificate.documentPath) {
+        return res.status(404).json({ error: 'Aucun document associé à ce certificat' });
+      }
+      
+      const filePath = path.join(__dirname, certificate.documentPath);
+      
+      // Vérifier que le fichier existe
+      if (!fs.existsSync(filePath)) {
+        return res.status(404).json({ error: 'Fichier non trouvé sur le serveur' });
+      }
+      
+      // Définir les en-têtes pour le téléchargement
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${certificate.name}.pdf"`);
+      
+      // Envoyer le fichier
+      res.sendFile(filePath);
+    }
+  );
+});
+
 // Route de test
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'API LARGUER LES AMAR fonctionnelle' });
+});
+
+// Route de test pour les certificats (sans auth)
+app.get('/api/certificates-test', (req, res) => {
+  res.json({ status: 'OK', message: 'Route certificats accessible' });
 });
 
 // Démarrer le serveur
@@ -1495,8 +1777,8 @@ app.post('/api/confirm-payment', authenticateToken, async (req, res) => {
     }
 
     // Créer la commande en base de données
-    db.run('INSERT INTO orders (userId, total, paymentIntentId, paymentStatus) VALUES (?, ?, ?, ?)', 
-      [userId, total, paymentIntentId, 'paid'], function(err) {
+    db.run('INSERT INTO orders (userId, total, paymentIntentId, paymentStatus, paymentMethod) VALUES (?, ?, ?, ?, ?)', 
+      [userId, total, paymentIntentId, 'paid', 'credit_card'], function(err) {
       
       if (err) {
         return res.status(500).json({ error: 'Erreur lors de la création de la commande' });
@@ -1695,12 +1977,23 @@ function getDefaultPreferences() {
 }
 
 // Fermer la base de données à l'arrêt du serveur
+let dbClosed = false;
 process.on('SIGINT', () => {
+  if (dbClosed) return;
+  dbClosed = true;
+  console.log('SIGINT reçu, fermeture de la base...');
   db.close((err) => {
     if (err) {
-      console.error(err.message);
+      console.error('Erreur fermeture DB:', err.message);
     }
     console.log('Base de données fermée.');
     process.exit(0);
   });
 });
+
+// Garder le process vivant (diagnostic) si quelque chose ferme toutes les connexions
+setInterval(() => {
+  // heartbeat log minimal toutes les 30s
+}, 30000).unref();
+
+console.log('✅ Fin du chargement de server.js atteinte');
