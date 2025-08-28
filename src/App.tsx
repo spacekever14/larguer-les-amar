@@ -7,12 +7,12 @@ import CatalogPage from './components/CatalogPage';
 import LoginPage from './components/LoginPage';
 import RegisterPage from './components/RegisterPage';
 import CartPage from './components/CartPage';
-import OrdersPage from './components/OrdersPage';
 import AdminDashboard from './components/AdminDashboard';
 import AccountPage from './components/AccountPage';
+import CheckoutPage from './components/CheckoutPage';
 import { useAuth } from './context/AuthContext';
 
-type PageType = 'home' | 'catalog' | 'login' | 'register' | 'cart' | 'admin' | 'about' | 'profile' | 'orders' | 'checkout' | 'account';
+type PageType = 'home' | 'catalog' | 'login' | 'register' | 'cart' | 'admin' | 'about' | 'profile' | 'checkout' | 'account';
 
 // Initialisation des catégories de base pour les mockData
 const initializeDefaultCategories = () => {
@@ -89,7 +89,6 @@ const AppContent: React.FC = () => {
     if (path === '/cart') return 'cart';
     if (path === '/admin') return 'admin';
     if (path === '/about') return 'about';
-    if (path === '/orders') return 'orders';
     if (path === '/account') return 'account';
     return 'home';
   };
@@ -157,11 +156,6 @@ const AppContent: React.FC = () => {
         localStorage.setItem('lastPage', 'home');
         const path = '/';
         window.history.pushState({}, '', path);
-      } else if (currentPage === 'orders' && !user) {
-        setCurrentPage('login');
-        localStorage.setItem('lastPage', 'login');
-        const path = '/login';
-        window.history.pushState({}, '', path);
       } else if (currentPage === 'account' && !user) {
         setCurrentPage('login');
         localStorage.setItem('lastPage', 'login');
@@ -176,10 +170,20 @@ const AppContent: React.FC = () => {
     initializeDefaultCategories();
   }, []);
 
-  const handleNavigate = (page: string) => {
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const handleNavigate = (page: string, query?: string) => {
     const newPage = page as PageType;
-  setCurrentPage(newPage);
-  localStorage.setItem('lastPage', newPage);
+    setCurrentPage(newPage);
+    localStorage.setItem('lastPage', newPage);
+    
+    // Si une requête de recherche est fournie, la stocker
+    if (query) {
+      setSearchQuery(query);
+    } else if (page !== 'catalog') {
+      // Réinitialiser la recherche si on navigue vers une autre page que le catalogue
+      setSearchQuery('');
+    }
     
     // Mettre à jour l'URL
     const path = newPage === 'home' ? '/' : `/${newPage}`;
@@ -200,26 +204,15 @@ const AppContent: React.FC = () => {
       case 'home':
         return <HomePage onNavigate={handleNavigate} />;
       case 'catalog':
-        return <CatalogPage onNavigate={handleNavigate} />;
+        return <CatalogPage onNavigate={handleNavigate} searchQuery={searchQuery} />;
       case 'login':
         return <LoginPage onNavigate={handleNavigate} />;
       case 'register':
         return <RegisterPage onNavigate={handleNavigate} />;
       case 'cart':
         return <CartPage onNavigate={handleNavigate} />;
-      case 'orders':
-        if (loading) {
-          // Afficher un loader pendant la vérification d'authentification
-          return (
-            <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-              <div className="text-center">
-                <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600 mx-auto"></div>
-                <p className="mt-4 text-gray-600">Vérification de l'authentification...</p>
-              </div>
-            </div>
-          );
-        }
-        return <OrdersPage onNavigate={handleNavigate} />;
+      case 'checkout':
+        return <CheckoutPage onNavigate={handleNavigate} />;
       case 'account':
         if (loading) {
           return (

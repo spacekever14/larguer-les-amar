@@ -204,3 +204,40 @@ export interface StockAlert {
   threshold: number;
   severity: 'warning' | 'critical';
 }
+
+export interface InvoiceItem {
+  productId: number;
+  name: string;
+  sku?: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+}
+
+export interface Invoice {
+  id: number;
+  invoiceNumber: string;
+  orderId: number;
+  userId: number;
+  customerName: string;
+  customerEmail: string;
+  customerCompany: string;
+  customerAddress: {
+    address: string;
+    city: string;
+    province: string;
+    postalCode: string;
+  };
+  items: InvoiceItem[];
+  subtotal: number;
+  taxRate: number;
+  taxAmount: number;
+  total: number;
+  status: 'draft' | 'sent' | 'paid' | 'overdue' | 'cancelled';
+  issueDate: string;
+  dueDate: string;
+  paymentDate?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt?: string;
+}

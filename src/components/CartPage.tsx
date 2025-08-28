@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { ShoppingCart, Plus, Minus, Trash2, ArrowRight, TrendingDown } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -9,28 +9,14 @@ interface CartPageProps {
 }
 
 const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
-  const { items, updateQuantity, removeFromCart, getTotalPrice, clearCart, checkout } = useCart();
-  const { isValidatedCustomer } = useAuth();
-  const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const { items, updateQuantity, removeFromCart, getTotalPrice, clearCart } = useCart();
+  const { canAccessCart } = useAuth();
 
-  const handleCheckout = async () => {
-    setIsCheckingOut(true);
-    try {
-      const success = await checkout();
-      if (success) {
-        alert('Commande passée avec succès !');
-        onNavigate('orders'); // Rediriger vers la page des commandes
-      } else {
-        alert('Erreur lors de la commande. Veuillez réessayer.');
-      }
-    } catch (error) {
-      alert('Erreur lors de la commande. Veuillez réessayer.');
-    } finally {
-      setIsCheckingOut(false);
-    }
+  const handleCheckout = () => {
+    onNavigate('checkout');
   };
 
-  if (!isValidatedCustomer) {
+  if (!canAccessCart) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="bg-white rounded-lg shadow p-8 text-center max-w-md">
@@ -238,11 +224,10 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
               <div className="space-y-3">
                 <button
                   onClick={handleCheckout}
-                  disabled={isCheckingOut}
-                  className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-400 text-white py-3 px-4 rounded-lg font-semibold flex items-center justify-center gap-2 transition-colors"
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 px-4 rounded-lg font-semibold flex items-center justify-center gap-2 transition-colors"
                 >
-                  {isCheckingOut ? 'Commande en cours...' : 'Commander'}
-                  {!isCheckingOut && <ArrowRight className="h-4 w-4" />}
+                  Commander
+                  <ArrowRight className="h-4 w-4" />
                 </button>
                 
                 <button

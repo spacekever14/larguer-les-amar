@@ -9,6 +9,7 @@ interface AuthContextType {
   register: (userData: Partial<User>) => Promise<boolean>;
   isAuthenticated: boolean;
   isValidatedCustomer: boolean;
+  canAccessCart: boolean;
   loading: boolean;
 }
 
@@ -106,6 +107,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const isAuthenticated = !!user;
   const isValidatedCustomer = !!(user && user.isValidated);
+  const canAccessCart = !!(user && (user.isValidated || user.role === 'admin'));
 
   return (
     <AuthContext.Provider value={{
@@ -115,6 +117,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       register,
       isAuthenticated,
       isValidatedCustomer,
+      canAccessCart,
       loading
     }}>
       {children}

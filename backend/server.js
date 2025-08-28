@@ -1,3 +1,5 @@
+require('dotenv').config();
+
 const express = require('express');
 const sqlite3 = require('sqlite3').verbose();
 const cors = require('cors');
@@ -6,7 +8,7 @@ const jwt = require('jsonwebtoken');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-require('dotenv').config();
+const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -154,6 +156,49 @@ db.serialize(() => {
       quantity INTEGER NOT NULL,
       price REAL NOT NULL,
       FOREIGN KEY (orderId) REFERENCES orders (id),
+      FOREIGN KEY (productId) REFERENCES products (id)
+    )
+  `);
+
+  // Table des factures
+  db.run(`
+    CREATE TABLE IF NOT EXISTS invoices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      invoiceNumber TEXT UNIQUE NOT NULL,
+      orderId INTEGER NOT NULL,
+      userId INTEGER NOT NULL,
+      customerName TEXT NOT NULL,
+      customerEmail TEXT NOT NULL,
+      customerCompany TEXT NOT NULL,
+      customerAddress TEXT NOT NULL,
+      subtotal REAL NOT NULL,
+      taxRate REAL NOT NULL DEFAULT 0.14975,
+      taxAmount REAL NOT NULL,
+      total REAL NOT NULL,
+      status TEXT DEFAULT 'draft',
+      issueDate DATETIME DEFAULT CURRENT_TIMESTAMP,
+      dueDate DATETIME NOT NULL,
+      paymentDate DATETIME,
+      notes TEXT,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (orderId) REFERENCES orders (id),
+      FOREIGN KEY (userId) REFERENCES users (id)
+    )
+  `);
+
+  // Table des items de facture
+  db.run(`
+    CREATE TABLE IF NOT EXISTS invoice_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      invoiceId INTEGER NOT NULL,
+      productId INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      sku TEXT,
+      quantity INTEGER NOT NULL,
+      unitPrice REAL NOT NULL,
+      total REAL NOT NULL,
+      FOREIGN KEY (invoiceId) REFERENCES invoices (id),
       FOREIGN KEY (productId) REFERENCES products (id)
     )
   `);
@@ -713,9 +758,9 @@ app.post('/api/orders', authenticateToken, (req, res) => {
     const { items, total } = req.body;
     const userId = req.user.userId;
 
-    // Vérifier que l'utilisateur est validé
-    db.get('SELECT isValidated FROM users WHERE id = ?', [userId], (err, user) => {
-      if (err || !user || !user.isValidated) {
+    // Vérifier que l'utilisateur est validé ou admin
+    db.get('SELECT isValidated, role FROM users WHERE id = ?', [userId], (err, user) => {
+      if (err || !user || (!user.isValidated && user.role !== 'admin')) {
         return res.status(403).json({ error: 'Compte non validé pour passer commande' });
       }
 
@@ -735,6 +780,16 @@ app.post('/api/orders', authenticateToken, (req, res) => {
         });
         
         stmt.finalize();
+
+        // Générer automatiquement la facture pour la commande
+        generateInvoiceForOrder(orderId, (invoiceErr, invoiceResult) => {
+          if (invoiceErr) {
+            console.error('Erreur lors de la génération de la facture:', invoiceErr);
+            // Ne pas faire échouer la commande si la facture échoue
+          } else {
+            console.log(`✅ Facture ${invoiceResult.invoiceNumber} générée pour la commande ${orderId}`);
+          }
+        });
 
         res.status(201).json({ 
           message: 'Commande créée avec succès',
@@ -967,6 +1022,293 @@ app.post('/api/upload-image', authenticateToken, upload.single('image'), (req, r
   }
 });
 
+// Fonctions utilitaires pour les factures
+function generateInvoiceNumber() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const timestamp = Date.now().toString().slice(-6);
+  return `INV-${year}${month}-${timestamp}`;
+}
+
+function calculateDueDate(issueDate, daysToAdd = 30) {
+  const due = new Date(issueDate);
+  due.setDate(due.getDate() + daysToAdd);
+  return due.toISOString();
+}
+
+// Générer automatiquement une facture lors de la confirmation d'une commande
+function generateInvoiceForOrder(orderId, callback) {
+  // Récupérer les détails de la commande
+  db.get(`
+    SELECT o.*, u.firstName, u.lastName, u.email, u.company, u.address, u.city, u.province, u.postalCode
+    FROM orders o
+    JOIN users u ON o.userId = u.id
+    WHERE o.id = ?
+  `, [orderId], (err, order) => {
+    if (err || !order) {
+      return callback(err || new Error('Commande non trouvée'));
+    }
+
+    // Récupérer les items de la commande
+    db.all(`
+      SELECT oi.*, p.name, p.sku
+      FROM order_items oi
+      JOIN products p ON oi.productId = p.id
+      WHERE oi.orderId = ?
+    `, [orderId], (err, orderItems) => {
+      if (err) {
+        return callback(err);
+      }
+
+      // Calculer les montants
+      const subtotal = orderItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+      const taxRate = 0.14975; // TVQ Québec
+      const taxAmount = subtotal * taxRate;
+      const total = subtotal + taxAmount;
+
+      const invoiceNumber = generateInvoiceNumber();
+      const issueDate = new Date().toISOString();
+      const dueDate = calculateDueDate(issueDate);
+
+      // Créer la facture
+      db.run(`
+        INSERT INTO invoices (
+          invoiceNumber, orderId, userId, customerName, customerEmail, customerCompany,
+          customerAddress, subtotal, taxRate, taxAmount, total, status, issueDate, dueDate
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [
+        invoiceNumber, orderId, order.userId,
+        `${order.firstName} ${order.lastName}`,
+        order.email,
+        order.company,
+        JSON.stringify({
+          address: order.address || '',
+          city: order.city || '',
+          province: order.province || '',
+          postalCode: order.postalCode || ''
+        }),
+        subtotal, taxRate, taxAmount, total, 'sent', issueDate, dueDate
+      ], function(err) {
+        if (err) {
+          return callback(err);
+        }
+
+        const invoiceId = this.lastID;
+
+        // Ajouter les items de la facture
+        const itemInserts = orderItems.map(item => {
+          return new Promise((resolve, reject) => {
+            db.run(`
+              INSERT INTO invoice_items (invoiceId, productId, name, sku, quantity, unitPrice, total)
+              VALUES (?, ?, ?, ?, ?, ?, ?)
+            `, [
+              invoiceId, item.productId, item.name, item.sku || '',
+              item.quantity, item.price, item.price * item.quantity
+            ], (err) => {
+              if (err) reject(err);
+              else resolve();
+            });
+          });
+        });
+
+        Promise.all(itemInserts)
+          .then(() => {
+            callback(null, { invoiceId, invoiceNumber });
+          })
+          .catch(callback);
+      });
+    });
+  });
+}
+
+// Routes pour les factures
+app.get('/api/invoices', authenticateToken, (req, res) => {
+  const userId = req.user.role === 'admin' ? null : req.user.id;
+  
+  let query = `
+    SELECT i.*, 
+           json_extract(i.customerAddress, '$.address') as address,
+           json_extract(i.customerAddress, '$.city') as city,
+           json_extract(i.customerAddress, '$.province') as province,
+           json_extract(i.customerAddress, '$.postalCode') as postalCode
+    FROM invoices i
+  `;
+  
+  let params = [];
+  
+  if (userId) {
+    query += ' WHERE i.userId = ?';
+    params.push(userId);
+  }
+  
+  query += ' ORDER BY i.createdAt DESC';
+
+  db.all(query, params, (err, invoices) => {
+    if (err) {
+      console.error('Erreur lors de la récupération des factures:', err);
+      return res.status(500).json({ error: 'Erreur lors de la récupération des factures' });
+    }
+
+    // Pour chaque facture, récupérer ses items
+    const invoicePromises = invoices.map(invoice => {
+      return new Promise((resolve, reject) => {
+        db.all(`
+          SELECT * FROM invoice_items WHERE invoiceId = ?
+        `, [invoice.id], (err, items) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve({
+              ...invoice,
+              customerAddress: {
+                address: invoice.address || '',
+                city: invoice.city || '',
+                province: invoice.province || '',
+                postalCode: invoice.postalCode || ''
+              },
+              items: items
+            });
+          }
+        });
+      });
+    });
+
+    Promise.all(invoicePromises)
+      .then(invoicesWithItems => {
+        res.json(invoicesWithItems);
+      })
+      .catch(err => {
+        console.error('Erreur lors de la récupération des items de facture:', err);
+        res.status(500).json({ error: 'Erreur lors de la récupération des détails des factures' });
+      });
+  });
+});
+
+// Route pour récupérer la facture d'une commande spécifique
+app.get('/api/orders/:id/invoice', authenticateToken, (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const userId = req.user.role === 'admin' ? null : req.user.id;
+  
+  // Construire la requête avec ou sans filtre utilisateur
+  let query = `
+    SELECT i.*, 
+           json_extract(i.customerAddress, '$.address') as address,
+           json_extract(i.customerAddress, '$.city') as city,
+           json_extract(i.customerAddress, '$.province') as province,
+           json_extract(i.customerAddress, '$.postalCode') as postalCode
+    FROM invoices i
+    WHERE i.orderId = ?
+  `;
+  
+  let params = [orderId];
+  
+  if (userId) {
+    query += ' AND i.userId = ?';
+    params.push(userId);
+  }
+  
+  db.get(query, params, (err, invoice) => {
+    if (err) {
+      console.error('Erreur lors de la récupération de la facture:', err);
+      return res.status(500).json({ error: 'Erreur lors de la récupération de la facture' });
+    }
+    
+    if (!invoice) {
+      return res.status(404).json({ error: 'Aucune facture trouvée pour cette commande' });
+    }
+    
+    // Récupérer les items de la facture
+    db.all('SELECT * FROM invoice_items WHERE invoiceId = ?', [invoice.id], (err, items) => {
+      if (err) {
+        console.error('Erreur lors de la récupération des items de facture:', err);
+        return res.status(500).json({ error: 'Erreur lors de la récupération des détails de la facture' });
+      }
+      
+      // Construire la réponse avec l'adresse client formatée
+      const responseInvoice = {
+        ...invoice,
+        customerAddress: {
+          address: invoice.address || '',
+          city: invoice.city || '',
+          province: invoice.province || '',
+          postalCode: invoice.postalCode || ''
+        },
+        items: items
+      };
+      
+      res.json(responseInvoice);
+    });
+  });
+});
+
+// Route pour générer une facture manuellement
+app.post('/api/invoices/generate/:orderId', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const orderId = parseInt(req.params.orderId);
+  
+  // Vérifier si une facture existe déjà pour cette commande
+  db.get('SELECT * FROM invoices WHERE orderId = ?', [orderId], (err, existingInvoice) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la vérification de la facture existante' });
+    }
+    
+    if (existingInvoice) {
+      return res.status(400).json({ error: 'Une facture existe déjà pour cette commande' });
+    }
+
+    generateInvoiceForOrder(orderId, (err, result) => {
+      if (err) {
+        console.error('Erreur lors de la génération de la facture:', err);
+        return res.status(500).json({ error: 'Erreur lors de la génération de la facture' });
+      }
+      
+      res.json({
+        message: 'Facture générée avec succès',
+        invoiceNumber: result.invoiceNumber,
+        invoiceId: result.invoiceId
+      });
+    });
+  });
+});
+
+// Route pour mettre à jour le statut d'une facture
+app.patch('/api/invoices/:id/status', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const invoiceId = parseInt(req.params.id);
+  const { status, paymentDate } = req.body;
+
+  let query = 'UPDATE invoices SET status = ?, updatedAt = CURRENT_TIMESTAMP';
+  let params = [status];
+
+  if (status === 'paid' && paymentDate) {
+    query += ', paymentDate = ?';
+    params.push(paymentDate);
+  }
+
+  query += ' WHERE id = ?';
+  params.push(invoiceId);
+
+  db.run(query, params, function(err) {
+    if (err) {
+      console.error('Erreur lors de la mise à jour du statut:', err);
+      return res.status(500).json({ error: 'Erreur lors de la mise à jour du statut' });
+    }
+
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Facture non trouvée' });
+    }
+
+    res.json({ message: 'Statut de la facture mis à jour avec succès' });
+  });
+});
+
 // Route de test
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'API LARGUER LES AMAR fonctionnelle' });
@@ -976,6 +1318,247 @@ app.get('/api/health', (req, res) => {
 app.listen(PORT, () => {
   console.log(`🚀 Serveur backend démarré sur http://localhost:${PORT}`);
   console.log(`📊 Base de données SQLite initialisée`);
+});
+
+// ========================
+// ROUTES STRIPE
+// ========================
+
+// Route pour traiter un paiement complet (plus sécurisé)
+app.post('/api/process-payment', authenticateToken, async (req, res) => {
+  try {
+    const { amount, currency = 'cad', payment_method_data, items } = req.body;
+    const userId = req.user.userId;
+
+    // Vérifier que l'utilisateur est validé
+    db.get('SELECT isValidated, role, email FROM users WHERE id = ?', [userId], async (err, user) => {
+      if (err || !user || (!user.isValidated && user.role !== 'admin')) {
+        return res.status(403).json({ error: 'Compte non validé pour passer commande' });
+      }
+
+      try {
+        console.log('🔄 Traitement paiement Stripe pour:', user.email);
+        
+        // Créer et confirmer le paiement en une seule fois côté backend
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: Math.round(amount),
+          currency: currency,
+          payment_method_data: {
+            type: 'card',
+            card: {
+              number: payment_method_data.card.number,
+              exp_month: payment_method_data.card.exp_month,
+              exp_year: payment_method_data.card.exp_year,
+              cvc: payment_method_data.card.cvc,
+            },
+            billing_details: payment_method_data.billing_details
+          },
+          confirm: true,
+          metadata: {
+            userId: userId,
+            userEmail: user.email
+          }
+        });
+
+        console.log('✅ Paiement Stripe traité:', paymentIntent.id);
+
+        if (paymentIntent.status === 'succeeded') {
+          // Créer la commande en base de données
+          db.run('INSERT INTO orders (userId, total, paymentIntentId, paymentStatus, paymentMethod) VALUES (?, ?, ?, ?, ?)', 
+            [userId, amount / 100, paymentIntent.id, 'paid', 'credit_card'], function(err) {
+            
+            if (err) {
+              console.error('Erreur création commande:', err);
+              return res.status(500).json({ error: 'Erreur lors de la création de la commande' });
+            }
+
+            const orderId = this.lastID;
+            console.log('✅ Commande créée:', orderId);
+
+            // Ajouter les items de la commande
+            const stmt = db.prepare('INSERT INTO order_items (orderId, productId, quantity, price) VALUES (?, ?, ?, ?)');
+            
+            items.forEach(item => {
+              stmt.run([orderId, item.productId, item.quantity, item.price]);
+            });
+            
+            stmt.finalize();
+
+            // Générer automatiquement la facture pour la commande
+            generateInvoiceForOrder(orderId, (invoiceErr, invoiceResult) => {
+              if (invoiceErr) {
+                console.error('Erreur lors de la génération de la facture:', invoiceErr);
+              } else {
+                console.log(`✅ Facture ${invoiceResult.invoiceNumber} générée pour la commande ${orderId}`);
+              }
+            });
+
+            res.json({ 
+              message: 'Paiement traité avec succès',
+              orderId: orderId,
+              paymentIntentId: paymentIntent.id,
+              status: 'succeeded',
+              amount: amount / 100
+            });
+          });
+
+        } else {
+          throw new Error(`Paiement non confirmé: ${paymentIntent.status}`);
+        }
+
+      } catch (stripeError) {
+        console.error('Erreur Stripe:', stripeError);
+        let errorMessage = 'Erreur lors du traitement du paiement';
+        
+        if (stripeError.type === 'StripeCardError') {
+          // Erreur de carte (carte refusée, fonds insuffisants, etc.)
+          errorMessage = stripeError.message;
+        }
+        
+        res.status(400).json({ error: errorMessage });
+      }
+    });
+
+  } catch (error) {
+    console.error('Erreur serveur:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Route pour créer un Payment Intent
+app.post('/api/create-payment-intent', authenticateToken, async (req, res) => {
+  try {
+    const { amount, currency = 'cad' } = req.body;
+    const userId = req.user.userId;
+
+    // Vérifier que l'utilisateur est validé
+    db.get('SELECT isValidated, role, email FROM users WHERE id = ?', [userId], async (err, user) => {
+      if (err || !user || (!user.isValidated && user.role !== 'admin')) {
+        return res.status(403).json({ error: 'Compte non validé pour passer commande' });
+      }
+
+      try {
+        // Créer un Payment Intent avec Stripe
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: Math.round(amount), // Montant en centimes
+          currency: currency,
+          automatic_payment_methods: {
+            enabled: true,
+          },
+          metadata: {
+            userId: userId,
+            userEmail: user.email
+          }
+        });
+
+        res.json({
+          clientSecret: paymentIntent.client_secret,
+          paymentIntentId: paymentIntent.id
+        });
+
+      } catch (stripeError) {
+        console.error('Erreur Stripe:', stripeError);
+        res.status(500).json({ error: 'Erreur lors de la création du paiement' });
+      }
+    });
+
+  } catch (error) {
+    console.error('Erreur serveur:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Route pour confirmer le paiement et créer la commande
+app.post('/api/confirm-payment', authenticateToken, async (req, res) => {
+  try {
+    const { paymentIntentId, items, total } = req.body;
+    const userId = req.user.userId;
+
+    // Vérifier le paiement avec Stripe
+    const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+    
+    if (paymentIntent.status !== 'succeeded') {
+      return res.status(400).json({ error: 'Paiement non confirmé' });
+    }
+
+    // Créer la commande en base de données
+    db.run('INSERT INTO orders (userId, total, paymentIntentId, paymentStatus) VALUES (?, ?, ?, ?)', 
+      [userId, total, paymentIntentId, 'paid'], function(err) {
+      
+      if (err) {
+        return res.status(500).json({ error: 'Erreur lors de la création de la commande' });
+      }
+
+      const orderId = this.lastID;
+
+      // Ajouter les items de la commande
+      const stmt = db.prepare('INSERT INTO order_items (orderId, productId, quantity, price) VALUES (?, ?, ?, ?)');
+      
+      items.forEach(item => {
+        stmt.run([orderId, item.productId, item.quantity, item.price]);
+      });
+      
+      stmt.finalize();
+
+      // Générer automatiquement la facture pour la commande
+      generateInvoiceForOrder(orderId, (invoiceErr, invoiceResult) => {
+        if (invoiceErr) {
+          console.error('Erreur lors de la génération de la facture:', invoiceErr);
+        } else {
+          console.log(`✅ Facture ${invoiceResult.invoiceNumber} générée pour la commande ${orderId}`);
+        }
+      });
+
+      res.json({ 
+        message: 'Commande créée avec succès',
+        orderId: orderId,
+        paymentStatus: 'paid'
+      });
+    });
+
+  } catch (error) {
+    console.error('Erreur confirmation paiement:', error);
+    res.status(500).json({ error: 'Erreur lors de la confirmation du paiement' });
+  }
+});
+
+// Webhook Stripe pour les événements de paiement
+app.post('/api/stripe-webhook', express.raw({type: 'application/json'}), (req, res) => {
+  const sig = req.headers['stripe-signature'];
+  let event;
+
+  try {
+    event = stripe.webhooks.constructEvent(req.body, sig, process.env.STRIPE_WEBHOOK_SECRET);
+  } catch (err) {
+    console.log(`Webhook signature verification failed.`, err.message);
+    return res.status(400).send(`Webhook Error: ${err.message}`);
+  }
+
+  // Traiter l'événement
+  switch (event.type) {
+    case 'payment_intent.succeeded':
+      const paymentIntent = event.data.object;
+      console.log('✅ Paiement réussi:', paymentIntent.id);
+      
+      // Mettre à jour le statut en base de données
+      db.run('UPDATE orders SET paymentStatus = ? WHERE paymentIntentId = ?', 
+        ['paid', paymentIntent.id]);
+      break;
+
+    case 'payment_intent.payment_failed':
+      const failedPayment = event.data.object;
+      console.log('❌ Paiement échoué:', failedPayment.id);
+      
+      // Mettre à jour le statut en base de données
+      db.run('UPDATE orders SET paymentStatus = ? WHERE paymentIntentId = ?', 
+        ['failed', failedPayment.id]);
+      break;
+
+    default:
+      console.log(`Unhandled event type ${event.type}`);
+  }
+
+  res.json({received: true});
 });
 
 // Fermer la base de données à l'arrêt du serveur

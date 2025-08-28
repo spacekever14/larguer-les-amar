@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Fish, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import Logo from './Logo';
 
 interface LoginPageProps {
   onNavigate: (page: string) => void;
@@ -46,7 +47,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
           {/* Logo */}
           <div className="text-center mb-8">
             <div className="flex items-center justify-center mb-4">
-              <Fish className="h-10 w-10 text-emerald-600 mr-2" />
+              <Logo size="md" showText={false} className="mr-2" />
               <span className="text-2xl font-bold text-gray-900">LARGUER LES AMAR</span>
             </div>
             <h2 className="text-xl font-semibold text-gray-700">Connexion Professionnelle</h2>
@@ -154,7 +155,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
                 onClick={() => onNavigate('register')}
                 className="text-emerald-600 hover:text-emerald-700 font-medium"
               >
-                Demander l'accès grossiste
+                Demander l'ouverture de compte
               </button>
             </p>
           </div>

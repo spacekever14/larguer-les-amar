@@ -5,7 +5,7 @@ import { useCart } from '../context/CartContext';
 import Logo from './Logo';
 
 interface HeaderProps {
-  onNavigate: (page: string) => void;
+  onNavigate: (page: string, searchQuery?: string) => void;
   currentPage: string;
 }
 
@@ -13,6 +13,26 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
   const { user, logout, isValidatedCustomer } = useAuth();
   const { getTotalItems } = useCart();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (searchQuery.trim()) {
+      onNavigate('catalog', searchQuery.trim());
+      setSearchQuery('');
+      setIsMobileMenuOpen(false); // Fermer le menu mobile après recherche
+    }
+  };
+
+  const handleSearchInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(e.target.value);
+  };
+
+  const handleSearchKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      handleSearch(e as any);
+    }
+  };
 
   const navigation = [
     { name: 'Accueil', key: 'home' },
@@ -22,7 +42,6 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
 
   const userNavigation = [
     { name: 'Mon compte', key: 'account' },
-    { name: 'Mes commandes', key: 'orders' },
   ];
 
   if (user?.role === 'admin') {
@@ -58,14 +77,17 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
 
           {/* Search Bar */}
           <div className="hidden md:flex flex-1 max-w-xs mx-8">
-            <div className="relative w-full">
+            <form onSubmit={handleSearch} className="relative w-full">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-primary-300" />
               <input
                 type="text"
+                value={searchQuery}
+                onChange={handleSearchInputChange}
+                onKeyPress={handleSearchKeyPress}
                 placeholder="Rechercher des produits..."
                 className="w-full pl-10 pr-4 py-2 bg-primary-800 border border-primary-600 rounded-lg text-white placeholder-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-400 focus:border-transparent"
               />
-            </div>
+            </form>
           </div>
 
           {/* User Actions */}
@@ -134,6 +156,21 @@ const Header: React.FC<HeaderProps> = ({ onNavigate, currentPage }) => {
         {/* Mobile Menu */}
         {isMobileMenuOpen && (
           <div className="md:hidden bg-primary-800 rounded-lg mt-2 p-4">
+            {/* Mobile Search */}
+            <div className="mb-4">
+              <form onSubmit={handleSearch} className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-primary-300" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={handleSearchInputChange}
+                  onKeyPress={handleSearchKeyPress}
+                  placeholder="Rechercher des produits..."
+                  className="w-full pl-10 pr-4 py-2 bg-primary-700 border border-primary-600 rounded-lg text-white placeholder-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-400 focus:border-transparent"
+                />
+              </form>
+            </div>
+            
             {navigation.map((item) => (
               <button
                 key={item.key}

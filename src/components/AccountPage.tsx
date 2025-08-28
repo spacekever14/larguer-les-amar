@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  User, Settings, CreditCard, FileText, Download, 
+  User, Settings, FileText, Download, 
   Mail, Building, 
   Edit, Save, X, CheckCircle,
-  Package, ShoppingBag, TrendingUp,
-  Eye, Receipt, Clock
+  Package, ShoppingBag,
+  Eye, Clock, History
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../hooks/useNotification';
-import { Order } from '../types';
+import { Order, Invoice } from '../types';
 import PreferencesManager from './PreferencesManager';
+import OrderHistoryModal from './OrderHistoryModal';
+import InvoiceTemplate from './InvoiceTemplate';
 
 const AccountPage: React.FC = () => {
   const { user } = useAuth();
@@ -19,6 +21,11 @@ const AccountPage: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [userProfile, setUserProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [isOrderHistoryOpen, setIsOrderHistoryOpen] = useState(false);
+  const [selectedOrderDetails, setSelectedOrderDetails] = useState<Order | null>(null);
+  const [orderInvoice, setOrderInvoice] = useState<Invoice | null>(null);
+  const [showInvoice, setShowInvoice] = useState(false);
+
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -288,6 +295,84 @@ const AccountPage: React.FC = () => {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
+  const handleViewInvoice = async (orderId: number) => {
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        showNotification('Vous devez être connecté pour voir les factures', 'error');
+        return;
+      }
+
+      const response = await fetch(`http://localhost:3001/api/orders/${orderId}/invoice`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+      
+      if (response.ok) {
+        const invoice = await response.json();
+        setOrderInvoice(invoice);
+        setShowInvoice(true);
+      } else if (response.status === 401) {
+        showNotification('Session expirée. Veuillez vous reconnecter.', 'error');
+      } else if (response.status === 404) {
+        showNotification('Aucune facture trouvée pour cette commande', 'warning');
+      } else {
+        showNotification('Erreur lors de la récupération de la facture', 'error');
+      }
+    } catch (error) {
+      console.error('Erreur lors de la récupération de la facture:', error);
+      showNotification('Erreur lors de la récupération de la facture', 'error');
+    }
+  };
+
+  const handlePrintInvoice = (downloadMode = false) => {
+    if (!orderInvoice) return;
+
+    try {
+      const printContent = document.getElementById('invoice-print-content');
+      if (!printContent) {
+        showNotification('Erreur: Impossible de trouver le contenu de la facture', 'error');
+        return;
+      }
+
+      const printWindow = window.open('', '_blank');
+      if (!printWindow) return;
+
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <title>Facture ${orderInvoice.invoiceNumber}</title>
+            <style>
+              body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
+              @media print {
+                body { margin: 0; padding: 0; }
+                @page { margin: 0; size: A4; }
+              }
+            </style>
+          </head>
+          <body>
+            ${printContent.innerHTML}
+            <script>
+              window.onload = function() {
+                setTimeout(function() {
+                  window.print();
+                  ${downloadMode ? 'setTimeout(() => window.close(), 1000);' : ''}
+                }, 500);
+              }
+            </script>
+          </body>
+        </html>
+      `);
+      printWindow.document.close();
+    } catch (error) {
+      console.error('Erreur lors de l\'impression/téléchargement:', error);
+      showNotification(`Erreur lors de ${downloadMode ? 'téléchargement' : 'impression'} de la facture`, 'error');
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'delivered': return 'text-green-600 bg-green-50';
@@ -312,12 +397,17 @@ const AccountPage: React.FC = () => {
 
   // Calculs des statistiques
   const totalOrders = orders.length;
-  const totalSpent = orders.reduce((sum, order) => sum + order.total, 0);
   const pendingOrders = orders.filter(order => ['pending', 'processing'].includes(order.status)).length;
-  const avgOrderValue = totalOrders > 0 ? totalSpent / totalOrders : 0;
 
   // Utiliser userProfile s'il est disponible, sinon fallback vers user
   const currentUser = userProfile || user;
+
+  // Vérifier l'accès à l'onglet documents selon le rôle
+  useEffect(() => {
+    if (activeTab === 'documents' && currentUser?.role !== 'admin') {
+      setActiveTab('overview');
+    }
+  }, [activeTab, currentUser?.role]);
 
   if (!currentUser) {
     return (
@@ -339,14 +429,18 @@ const AccountPage: React.FC = () => {
     );
   }
 
-  const tabs = [
-    { id: 'overview', label: 'Vue d\'ensemble', icon: TrendingUp },
+  // Onglets disponibles selon le rôle utilisateur
+  const baseTabs = [
+    { id: 'overview', label: 'Vue d\'ensemble', icon: Eye },
     { id: 'profile', label: 'Profil', icon: User },
     { id: 'orders', label: 'Commandes', icon: Package },
-    { id: 'billing', label: 'Facturation', icon: CreditCard },
-    { id: 'preferences', label: 'Préférences', icon: Settings },
-    { id: 'documents', label: 'Documents', icon: FileText }
+    { id: 'preferences', label: 'Préférences', icon: Settings }
   ];
+
+  // Ajouter l'onglet Documents uniquement pour les administrateurs
+  const tabs = currentUser?.role === 'admin' 
+    ? [...baseTabs, { id: 'documents', label: 'Documents', icon: FileText }]
+    : baseTabs;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -433,35 +527,11 @@ const AccountPage: React.FC = () => {
             <div className="bg-white p-6 rounded-lg shadow-sm border">
               <div className="flex items-center">
                 <div className="flex-shrink-0">
-                  <TrendingUp className="h-8 w-8 text-green-600" />
-                </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-500">Total Dépensé</p>
-                  <p className="text-2xl font-bold text-gray-900">{totalSpent.toFixed(2)} CAD</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white p-6 rounded-lg shadow-sm border">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
                   <Clock className="h-8 w-8 text-yellow-600" />
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">En Cours</p>
                   <p className="text-2xl font-bold text-gray-900">{pendingOrders}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white p-6 rounded-lg shadow-sm border">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <Receipt className="h-8 w-8 text-purple-600" />
-                </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-500">Panier Moyen</p>
-                  <p className="text-2xl font-bold text-gray-900">{avgOrderValue.toFixed(2)} CAD</p>
                 </div>
               </div>
             </div>
@@ -522,7 +592,16 @@ const AccountPage: React.FC = () => {
 
             {/* Commandes récentes */}
             <div className="bg-white p-6 rounded-lg shadow-sm border">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Commandes Récentes</h3>
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-lg font-medium text-gray-900">Commandes Récentes</h3>
+                <button
+                  onClick={() => setIsOrderHistoryOpen(true)}
+                  className="inline-flex items-center px-3 py-1 border border-blue-300 rounded-md text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <History className="h-4 w-4 mr-1" />
+                  Historique complet
+                </button>
+              </div>
               <div className="space-y-3">
                 {orders.slice(0, 3).map((order) => (
                   <div key={order.id} className="flex justify-between items-center">
@@ -553,7 +632,7 @@ const AccountPage: React.FC = () => {
           {/* Actions rapides */}
           <div className="bg-white p-6 rounded-lg shadow-sm border">
             <h3 className="text-lg font-medium text-gray-900 mb-4">Actions Rapides</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className={`grid gap-4 ${currentUser?.role === 'admin' ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1 md:grid-cols-3'}`}>
               <button
                 onClick={() => setActiveTab('orders')}
                 className="flex flex-col items-center p-4 border border-gray-200 rounded-lg hover:border-blue-300 hover:bg-blue-50 transition-colors"
@@ -562,21 +641,15 @@ const AccountPage: React.FC = () => {
                 <span className="text-sm font-medium text-gray-900">Mes Commandes</span>
               </button>
               
-              <button
-                onClick={() => setActiveTab('billing')}
-                className="flex flex-col items-center p-4 border border-gray-200 rounded-lg hover:border-blue-300 hover:bg-blue-50 transition-colors"
-              >
-                <CreditCard className="h-8 w-8 text-blue-600 mb-2" />
-                <span className="text-sm font-medium text-gray-900">Facturation</span>
-              </button>
-              
-              <button
-                onClick={() => setActiveTab('documents')}
-                className="flex flex-col items-center p-4 border border-gray-200 rounded-lg hover:border-blue-300 hover:bg-blue-50 transition-colors"
-              >
-                <FileText className="h-8 w-8 text-blue-600 mb-2" />
-                <span className="text-sm font-medium text-gray-900">Documents</span>
-              </button>
+              {currentUser?.role === 'admin' && (
+                <button
+                  onClick={() => setActiveTab('documents')}
+                  className="flex flex-col items-center p-4 border border-gray-200 rounded-lg hover:border-blue-300 hover:bg-blue-50 transition-colors"
+                >
+                  <FileText className="h-8 w-8 text-blue-600 mb-2" />
+                  <span className="text-sm font-medium text-gray-900">Documents</span>
+                </button>
+              )}
               
               <button
                 onClick={() => setActiveTab('preferences')}
@@ -857,10 +930,24 @@ const AccountPage: React.FC = () => {
                         {order.total.toFixed(2)} CAD
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                        <button className="text-blue-600 hover:text-blue-800 flex items-center space-x-1">
-                          <Eye className="h-4 w-4" />
-                          <span>Voir</span>
-                        </button>
+                        <div className="flex space-x-2">
+                          <button 
+                            onClick={() => {
+                              setSelectedOrderDetails(order);
+                            }}
+                            className="text-blue-600 hover:text-blue-800 flex items-center space-x-1"
+                          >
+                            <Eye className="h-4 w-4" />
+                            <span>Détails</span>
+                          </button>
+                          <button 
+                            onClick={() => setIsOrderHistoryOpen(true)}
+                            className="text-green-600 hover:text-green-800 flex items-center space-x-1"
+                          >
+                            <Package className="h-4 w-4" />
+                            <span>Historique</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -932,110 +1019,6 @@ const AccountPage: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'billing' && (
-        <div className="space-y-6">
-          <div className="bg-white rounded-lg shadow-sm border">
-            <div className="p-6 border-b border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900">Informations de Facturation</h3>
-            </div>
-            
-            <div className="p-6">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div>
-                  <h4 className="text-sm font-medium text-gray-900 mb-4">Adresse de facturation</h4>
-                  <div className="space-y-2 text-sm text-gray-600">
-                    <p className="font-medium text-gray-900">{user.company}</p>
-                    <p>{user.firstName} {user.lastName}</p>
-                    <p>{user.address || '123 Rue Example'}</p>
-                    <p>{user.city || 'Montréal'}, {user.province || 'QC'} {user.postalCode || 'H1H 1H1'}</p>
-                    <p>Canada</p>
-                    {user.neq && <p>NEQ: {user.neq}</p>}
-                  </div>
-                </div>
-
-                <div>
-                  <h4 className="text-sm font-medium text-gray-900 mb-4">Méthodes de paiement</h4>
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between p-3 border border-gray-200 rounded-lg">
-                      <div className="flex items-center space-x-3">
-                        <CreditCard className="h-5 w-5 text-gray-400" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-900">Carte de crédit</p>
-                          <p className="text-xs text-gray-500">**** **** **** 1234</p>
-                        </div>
-                      </div>
-                      <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full">
-                        Principal
-                      </span>
-                    </div>
-                    
-                    <button className="w-full p-3 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-500 hover:border-gray-400 hover:text-gray-600">
-                      + Ajouter une méthode de paiement
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-lg shadow-sm border">
-            <div className="p-6 border-b border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900">Historique des Factures</h3>
-            </div>
-            
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Facture
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Date
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Montant
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Statut
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
-                  {orders.map((order) => (
-                    <tr key={`invoice-${order.id}`} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                        INV-{order.id.toString().padStart(6, '0')}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {new Date(order.createdAt).toLocaleDateString('fr-CA')}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                        {order.total.toFixed(2)} CAD
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="inline-flex px-2 py-1 text-xs font-medium rounded-full bg-green-100 text-green-800">
-                          Payée
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                        <button className="text-blue-600 hover:text-blue-800 flex items-center space-x-1">
-                          <Download className="h-4 w-4" />
-                          <span>Télécharger</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
       {activeTab === 'preferences' && (
         <PreferencesManager onSave={(preferences) => {
           console.log('Preferences saved:', preferences);
@@ -1045,55 +1028,6 @@ const AccountPage: React.FC = () => {
 
       {activeTab === 'documents' && (
         <div className="space-y-6">
-          <div className="bg-white rounded-lg shadow-sm border">
-            <div className="p-6 border-b border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900">Documents</h3>
-            </div>
-            
-            <div className="p-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
-                  <div className="flex items-center space-x-3">
-                    <FileText className="h-8 w-8 text-blue-600" />
-                    <div>
-                      <h4 className="text-sm font-medium text-gray-900">Conditions Générales</h4>
-                      <p className="text-xs text-gray-500">PDF - 2.1 MB</p>
-                    </div>
-                  </div>
-                  <button className="mt-3 text-sm text-blue-600 hover:text-blue-800">
-                    Télécharger
-                  </button>
-                </div>
-
-                <div className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
-                  <div className="flex items-center space-x-3">
-                    <FileText className="h-8 w-8 text-green-600" />
-                    <div>
-                      <h4 className="text-sm font-medium text-gray-900">Catalogue Produits</h4>
-                      <p className="text-xs text-gray-500">PDF - 15.7 MB</p>
-                    </div>
-                  </div>
-                  <button className="mt-3 text-sm text-blue-600 hover:text-blue-800">
-                    Télécharger
-                  </button>
-                </div>
-
-                <div className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
-                  <div className="flex items-center space-x-3">
-                    <FileText className="h-8 w-8 text-purple-600" />
-                    <div>
-                      <h4 className="text-sm font-medium text-gray-900">Grille Tarifaire</h4>
-                      <p className="text-xs text-gray-500">Excel - 856 KB</p>
-                    </div>
-                  </div>
-                  <button className="mt-3 text-sm text-blue-600 hover:text-blue-800">
-                    Télécharger
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
           <div className="bg-white rounded-lg shadow-sm border">
             <div className="p-6 border-b border-gray-200">
               <h3 className="text-lg font-medium text-gray-900">Certificats et Licences</h3>
@@ -1126,6 +1060,147 @@ const AccountPage: React.FC = () => {
                     Actif
                   </span>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Historique des Commandes */}
+      <OrderHistoryModal
+        isOpen={isOrderHistoryOpen}
+        onClose={() => setIsOrderHistoryOpen(false)}
+        orders={orders}
+      />
+
+      {/* Modal Détails d'une commande individuelle */}
+      {selectedOrderDetails && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[80vh] overflow-hidden">
+            <div className="flex items-center justify-between p-6 border-b border-gray-200">
+              <h3 className="text-lg font-semibold text-gray-900">
+                Détails de la commande #{selectedOrderDetails.id}
+              </h3>
+              <button
+                onClick={() => setSelectedOrderDetails(null)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            
+            <div className="p-6 overflow-y-auto max-h-96">
+              <div className="space-y-4">
+                <div>
+                  <h4 className="font-medium text-gray-900 mb-2">Informations générales</h4>
+                  <div className="grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                      <span className="text-gray-600">Date:</span>
+                      <p className="font-medium">{new Date(selectedOrderDetails.createdAt).toLocaleDateString('fr-CA')}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Statut:</span>
+                      <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ml-2 ${getStatusColor(selectedOrderDetails.status)}`}>
+                        {getStatusText(selectedOrderDetails.status)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Total:</span>
+                      <p className="font-medium">{selectedOrderDetails.total.toFixed(2)} CAD</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Facture:</span>
+                      <button
+                        onClick={() => handleViewInvoice(selectedOrderDetails.id)}
+                        className="inline-flex items-center px-3 py-1 text-sm font-medium text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-md hover:bg-indigo-100 ml-2"
+                      >
+                        <FileText className="h-4 w-4 mr-1" />
+                        Voir Facture
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {(selectedOrderDetails.items || selectedOrderDetails.orderItems) && (
+                  <div>
+                    <h4 className="font-medium text-gray-900 mb-2">Articles commandés</h4>
+                    <div className="space-y-2">
+                      {(selectedOrderDetails.orderItems || selectedOrderDetails.items || []).map((item, index) => {
+                        // Gérer les deux types d'items - OrderItem ou CartItem
+                        let itemName: string;
+                        let itemPrice: number;
+                        
+                        if ('name' in item) {
+                          // C'est un OrderItem
+                          itemName = item.name;
+                          itemPrice = item.price;
+                        } else {
+                          // C'est un CartItem
+                          itemName = item.product?.name || `Produit ${item.product?.id}`;
+                          itemPrice = item.product?.price || 0;
+                        }
+                        
+                        return (
+                          <div key={index} className="flex justify-between items-center p-3 border border-gray-200 rounded-lg">
+                            <div>
+                              <p className="font-medium">{itemName}</p>
+                              <p className="text-sm text-gray-600">Quantité: {item.quantity}</p>
+                            </div>
+                            <p className="font-medium">{(itemPrice * item.quantity).toFixed(2)} CAD</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Historique des Commandes */}
+      <OrderHistoryModal
+        isOpen={isOrderHistoryOpen}
+        onClose={() => setIsOrderHistoryOpen(false)}
+        orders={orders}
+      />
+
+      {/* Modal Facture */}
+      {showInvoice && orderInvoice && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
+            {/* Header */}
+            <div className="flex justify-between items-center p-6 border-b border-gray-200">
+              <h2 className="text-xl font-semibold text-gray-900">
+                Facture {orderInvoice.invoiceNumber}
+              </h2>
+              <div className="flex space-x-2">
+                <button
+                  onClick={() => handlePrintInvoice(false)}
+                  className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 text-sm"
+                >
+                  Imprimer
+                </button>
+                <button
+                  onClick={() => handlePrintInvoice(true)}
+                  className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 text-sm"
+                >
+                  Télécharger PDF
+                </button>
+                <button
+                  onClick={() => setShowInvoice(false)}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  <X className="h-6 w-6" />
+                </button>
+              </div>
+            </div>
+
+            {/* Invoice Content */}
+            <div className="p-6 overflow-y-auto max-h-[70vh]">
+              <div id="invoice-print-content">
+                <InvoiceTemplate invoice={orderInvoice} />
               </div>
             </div>
           </div>

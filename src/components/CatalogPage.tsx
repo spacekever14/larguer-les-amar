@@ -9,6 +9,7 @@ import NotificationContainer from './NotificationContainer';
 
 interface CatalogPageProps {
   onNavigate: (page: string) => void;
+  searchQuery?: string;
 }
 
 const PRODUCTS_PER_PAGE = 24;
@@ -16,7 +17,7 @@ const PRODUCTS_PER_PAGE = 24;
 // Extend Product with legacy category support (optional) for catalog filtering
 type CatalogProduct = Product & { category?: string };
 
-const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate }) => {
+const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, searchQuery }) => {
   const { products: apiProducts, loading, error } = useProducts();
   const { notifications, showNotification, removeNotification } = useNotification();
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -25,6 +26,13 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate }) =>
   const [selectedSubcategory, setSelectedSubcategory] = useState<string | 'all'>('all');
   const [sortBy, setSortBy] = useState<'name' | 'price' | 'stock'>('name');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+
+  // Effet pour mettre à jour le terme de recherche quand searchQuery change
+  useEffect(() => {
+    if (searchQuery) {
+      setSearchTerm(searchQuery);
+    }
+  }, [searchQuery]);
   
   // Gérer la page actuelle avec les paramètres URL
   const [currentPage, setCurrentPage] = useState(() => {
