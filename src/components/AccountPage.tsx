@@ -203,7 +203,11 @@ const AccountPage: React.FC = () => {
             status: order.status || 'pending',
             total: order.total,
             createdAt: order.createdAt,
-            orderItems: order.items || [],
+            orderItems: (order.items || []).map((item: any) => ({
+              ...item,
+              name: item.productName || item.name, // Convertir productName en name
+              productName: item.productName, // Garder aussi l'original pour compatibilité
+            })),
             shippingAddress: {
               name: order.shippingName || `${user?.firstName || ''} ${user?.lastName || ''}`.trim(),
               address: order.shippingAddress || user?.address || '123 Rue Example',
@@ -213,6 +217,8 @@ const AccountPage: React.FC = () => {
               phone: order.shippingPhone || user?.phone || '+1 514-123-4567'
             }
           }));
+          
+          console.log('Orders mappés:', mappedOrders); // Debug log
           
           setOrders(mappedOrders);
         } else {
@@ -1125,20 +1131,12 @@ const AccountPage: React.FC = () => {
                   <div>
                     <h4 className="font-medium text-gray-900 mb-2">Articles commandés</h4>
                     <div className="space-y-2">
-                      {(selectedOrderDetails.orderItems || selectedOrderDetails.items || []).map((item, index) => {
-                        // Gérer les deux types d'items - OrderItem ou CartItem
-                        let itemName: string;
-                        let itemPrice: number;
+                      {(selectedOrderDetails.orderItems || selectedOrderDetails.items || []).map((item: any, index: number) => {
+                        console.log('Item data:', item); // Debug log
                         
-                        if ('name' in item) {
-                          // C'est un OrderItem
-                          itemName = item.name;
-                          itemPrice = item.price;
-                        } else {
-                          // C'est un CartItem
-                          itemName = item.product?.name || `Produit ${item.product?.id}`;
-                          itemPrice = item.product?.price || 0;
-                        }
+                        // Logique simplifiée maintenant que les données sont normalisées
+                        const itemName = item.name || item.productName || (item.product?.name) || `Produit ${item.productId || item.product?.id || 'undefined'}`;
+                        const itemPrice = item.price || item.product?.price || 0;
                         
                         return (
                           <div key={index} className="flex justify-between items-center p-3 border border-gray-200 rounded-lg">

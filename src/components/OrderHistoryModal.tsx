@@ -353,20 +353,10 @@ const OrderHistoryModal: React.FC<OrderHistoryModalProps> = ({ isOpen, onClose, 
                   <div>
                     <h4 className="font-medium text-gray-900 mb-2">Articles commandés</h4>
                     <div className="space-y-2">
-                      {(selectedOrder.orderItems || selectedOrder.items || []).map((item, index) => {
-                        // Gérer les deux types d'items - OrderItem ou CartItem
-                        let itemName: string;
-                        let itemPrice: number;
-                        
-                        if ('name' in item) {
-                          // C'est un OrderItem
-                          itemName = item.name;
-                          itemPrice = item.price;
-                        } else {
-                          // C'est un CartItem
-                          itemName = item.product?.name || `Produit ${item.product?.id}`;
-                          itemPrice = item.product?.price || 0;
-                        }
+                      {(selectedOrder.orderItems || selectedOrder.items || []).map((item: any, index: number) => {
+                        // Logique simplifiée pour gérer tous les formats d'items
+                        const itemName = item.name || item.productName || (item.product?.name) || `Produit ${item.productId || item.product?.id || 'undefined'}`;
+                        const itemPrice = item.price || item.product?.price || 0;
                         
                         return (
                           <div key={index} className="flex justify-between items-center p-3 border border-gray-200 rounded-lg">

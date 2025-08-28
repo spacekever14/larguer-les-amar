@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Eye, EyeOff, Save, User, Mail, Building, Phone, MapPin, Calendar, Key } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Eye, EyeOff, Save, User, Mail, Building, Phone, MapPin, Calendar, Key, Settings, Bell, Truck } from 'lucide-react';
 import { User as UserType } from '../types';
 import { adminApi } from '../services/api';
 
@@ -16,6 +16,64 @@ const CustomerDetails: React.FC<CustomerDetailsProps> = ({ customer, onClose, on
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const [customerPreferences, setCustomerPreferences] = useState<any>(null);
+  const [preferencesLoading, setPreferencesLoading] = useState(false);
+
+  // Charger les préférences du client
+  useEffect(() => {
+    const loadCustomerPreferences = async () => {
+      try {
+        setPreferencesLoading(true);
+        
+        const response = await fetch(`http://localhost:3001/api/admin/users/${customer.id}/preferences`, {
+          headers: {
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          }
+        });
+        
+        if (response.ok) {
+          const preferences = await response.json();
+          setCustomerPreferences(preferences);
+        } else {
+          console.error('Erreur lors du chargement des préférences');
+          // Utiliser des préférences par défaut en cas d'erreur
+          setCustomerPreferences({
+            notifications: {
+              orderUpdates: true,
+              promotions: false,
+              stockAlerts: true,
+              newsletter: false,
+              sms: false
+            },
+            delivery: {
+              specialInstructions: '',
+              requireSignature: true
+            }
+          });
+        }
+      } catch (error) {
+        console.error('Erreur lors du chargement des préférences:', error);
+        // Utiliser des préférences par défaut en cas d'erreur
+        setCustomerPreferences({
+          notifications: {
+            orderUpdates: true,
+            promotions: false,
+            stockAlerts: true,
+            newsletter: false,
+            sms: false
+          },
+          delivery: {
+            specialInstructions: '',
+            requireSignature: true
+          }
+        });
+      } finally {
+        setPreferencesLoading(false);
+      }
+    };
+
+    loadCustomerPreferences();
+  }, [customer.id]);
 
   const handlePasswordChange = async () => {
     if (!newPassword) {
@@ -195,6 +253,114 @@ const CustomerDetails: React.FC<CustomerDetailsProps> = ({ customer, onClose, on
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Section préférences client */}
+        <div className="mt-6 bg-green-50 p-4 rounded-lg">
+          <h4 className="text-md font-semibold text-gray-900 mb-4 flex items-center gap-2">
+            <Settings className="h-4 w-4" />
+            Préférences du client
+          </h4>
+          
+          {preferencesLoading ? (
+            <div className="flex items-center justify-center py-4">
+              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-green-600"></div>
+              <span className="ml-2 text-sm text-gray-600">Chargement des préférences...</span>
+            </div>
+          ) : customerPreferences ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Préférences de notification */}
+              <div>
+                <h5 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                  <Bell className="h-3 w-3" />
+                  Notifications
+                </h5>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-gray-700">Mises à jour de commandes</span>
+                    <span className={`px-2 py-1 rounded-full text-xs ${
+                      customerPreferences.notifications.orderUpdates 
+                        ? 'bg-green-100 text-green-800' 
+                        : 'bg-gray-100 text-gray-800'
+                    }`}>
+                      {customerPreferences.notifications.orderUpdates ? 'Activé' : 'Désactivé'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-gray-700">Alertes de stock</span>
+                    <span className={`px-2 py-1 rounded-full text-xs ${
+                      customerPreferences.notifications.stockAlerts 
+                        ? 'bg-green-100 text-green-800' 
+                        : 'bg-gray-100 text-gray-800'
+                    }`}>
+                      {customerPreferences.notifications.stockAlerts ? 'Activé' : 'Désactivé'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-gray-700">Promotions</span>
+                    <span className={`px-2 py-1 rounded-full text-xs ${
+                      customerPreferences.notifications.promotions 
+                        ? 'bg-green-100 text-green-800' 
+                        : 'bg-gray-100 text-gray-800'
+                    }`}>
+                      {customerPreferences.notifications.promotions ? 'Activé' : 'Désactivé'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-gray-700">Newsletter</span>
+                    <span className={`px-2 py-1 rounded-full text-xs ${
+                      customerPreferences.notifications.newsletter 
+                        ? 'bg-green-100 text-green-800' 
+                        : 'bg-gray-100 text-gray-800'
+                    }`}>
+                      {customerPreferences.notifications.newsletter ? 'Activé' : 'Désactivé'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-gray-700">SMS urgents</span>
+                    <span className={`px-2 py-1 rounded-full text-xs ${
+                      customerPreferences.notifications.sms 
+                        ? 'bg-green-100 text-green-800' 
+                        : 'bg-gray-100 text-gray-800'
+                    }`}>
+                      {customerPreferences.notifications.sms ? 'Activé' : 'Désactivé'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Préférences de livraison */}
+              <div>
+                <h5 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                  <Truck className="h-3 w-3" />
+                  Livraison
+                </h5>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-gray-700">Signature obligatoire</span>
+                    <span className={`px-2 py-1 rounded-full text-xs ${
+                      customerPreferences.delivery.requireSignature 
+                        ? 'bg-green-100 text-green-800' 
+                        : 'bg-gray-100 text-gray-800'
+                    }`}>
+                      {customerPreferences.delivery.requireSignature ? 'Oui' : 'Non'}
+                    </span>
+                  </div>
+                  <div className="text-sm">
+                    <span className="text-gray-700 font-medium">Instructions spéciales:</span>
+                    <p className="text-gray-600 mt-1 text-xs italic">
+                      {customerPreferences.delivery.specialInstructions || 'Aucune instruction'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-4">
+              <Settings className="mx-auto h-8 w-8 text-gray-400" />
+              <p className="mt-2 text-sm text-gray-500">Aucune préférence configurée</p>
+            </div>
+          )}
         </div>
 
         {/* Section changement de mot de passe */}

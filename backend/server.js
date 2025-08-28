@@ -203,6 +203,19 @@ db.serialize(() => {
     )
   `);
 
+  // Table des préférences utilisateur
+  db.run(`
+    CREATE TABLE IF NOT EXISTS user_preferences (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      userId INTEGER NOT NULL,
+      notifications TEXT DEFAULT '{}',
+      delivery TEXT DEFAULT '{}',
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (userId) REFERENCES users (id)
+    )
+  `);
+
   // Insérer un utilisateur admin par défaut
   const adminEmail = 'admin@larguerlesamar.com';
   const adminPassword = 'admin123';
@@ -1560,6 +1573,126 @@ app.post('/api/stripe-webhook', express.raw({type: 'application/json'}), (req, r
 
   res.json({received: true});
 });
+
+// Route pour récupérer les préférences d'un client (admin seulement)
+app.get('/api/admin/users/:id/preferences', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const userId = req.params.id;
+  
+  // Vérifier que l'utilisateur existe
+  db.get('SELECT id, email, firstName, lastName FROM users WHERE id = ?', [userId], (err, user) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur serveur' });
+    }
+    
+    if (!user) {
+      return res.status(404).json({ error: 'Utilisateur non trouvé' });
+    }
+
+    // Récupérer les préférences de l'utilisateur
+    db.get('SELECT * FROM user_preferences WHERE userId = ?', [userId], (err, preferences) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur serveur' });
+      }
+
+      let userPreferences;
+      
+      if (preferences) {
+        // Parser les préférences JSON stockées
+        try {
+          userPreferences = {
+            notifications: JSON.parse(preferences.notifications || '{}'),
+            delivery: JSON.parse(preferences.delivery || '{}')
+          };
+        } catch (parseError) {
+          console.error('Erreur parsing préférences:', parseError);
+          userPreferences = getDefaultPreferences();
+        }
+      } else {
+        // Utiliser les préférences par défaut si aucune n'est trouvée
+        userPreferences = getDefaultPreferences();
+      }
+
+      res.json(userPreferences);
+    });
+  });
+});
+
+// Route pour mettre à jour les préférences d'un client (admin seulement)
+app.put('/api/admin/users/:id/preferences', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const userId = req.params.id;
+  const { notifications, delivery } = req.body;
+  
+  // Vérifier que l'utilisateur existe
+  db.get('SELECT id FROM users WHERE id = ?', [userId], (err, user) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur serveur' });
+    }
+    
+    if (!user) {
+      return res.status(404).json({ error: 'Utilisateur non trouvé' });
+    }
+
+    const notificationsJson = JSON.stringify(notifications || {});
+    const deliveryJson = JSON.stringify(delivery || {});
+    
+    // Vérifier si des préférences existent déjà
+    db.get('SELECT id FROM user_preferences WHERE userId = ?', [userId], (err, existing) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur serveur' });
+      }
+
+      if (existing) {
+        // Mettre à jour les préférences existantes
+        db.run(`
+          UPDATE user_preferences 
+          SET notifications = ?, delivery = ?, updatedAt = CURRENT_TIMESTAMP 
+          WHERE userId = ?
+        `, [notificationsJson, deliveryJson, userId], function(err) {
+          if (err) {
+            return res.status(500).json({ error: 'Erreur lors de la mise à jour des préférences' });
+          }
+          res.json({ message: 'Préférences mises à jour avec succès' });
+        });
+      } else {
+        // Créer de nouvelles préférences
+        db.run(`
+          INSERT INTO user_preferences (userId, notifications, delivery) 
+          VALUES (?, ?, ?)
+        `, [userId, notificationsJson, deliveryJson], function(err) {
+          if (err) {
+            return res.status(500).json({ error: 'Erreur lors de la création des préférences' });
+          }
+          res.json({ message: 'Préférences créées avec succès' });
+        });
+      }
+    });
+  });
+});
+
+// Fonction pour obtenir les préférences par défaut
+function getDefaultPreferences() {
+  return {
+    notifications: {
+      orderUpdates: true,
+      stockAlerts: true,
+      promotions: false,
+      newsletter: false,
+      sms: false
+    },
+    delivery: {
+      requireSignature: true,
+      specialInstructions: ""
+    }
+  };
+}
 
 // Fermer la base de données à l'arrêt du serveur
 process.on('SIGINT', () => {
