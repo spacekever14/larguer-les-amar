@@ -255,7 +255,55 @@ router.get('/posts', (req, res) => {
   });
 });
 
-// 5. Statistiques d'appareils
+// 5. Termes de recherche
+router.get('/search-terms', (req, res) => {
+  const period = req.query.period || '30d';
+  const periodFilter = getPeriodFilter(period);
+  
+  const query = `
+    SELECT 
+      referrer as search_engine,
+      COUNT(*) as views
+    FROM page_views 
+    WHERE created_at >= ${periodFilter} 
+      AND referrer LIKE '%google%' 
+      OR referrer LIKE '%bing%' 
+      OR referrer LIKE '%yahoo%'
+      OR referrer LIKE '%duckduckgo%'
+    GROUP BY referrer 
+    ORDER BY views DESC
+    LIMIT 10
+  `;
+
+  req.db.all(query, (err, rows) => {
+    if (err) {
+      console.error('Error fetching search terms:', err);
+      return res.status(500).json({ error: 'Failed to fetch search terms data' });
+    }
+
+    const total = rows.reduce((sum, row) => sum + row.views, 0);
+    
+    const result = rows.map(row => {
+      // Extraire le moteur de recherche de l'URL
+      let engine = 'Autre';
+      if (row.search_engine.includes('google')) engine = 'Google';
+      else if (row.search_engine.includes('bing')) engine = 'Bing';
+      else if (row.search_engine.includes('yahoo')) engine = 'Yahoo';
+      else if (row.search_engine.includes('duckduckgo')) engine = 'DuckDuckGo';
+      
+      return {
+        term: `Recherche via ${engine}`,
+        views: row.views,
+        percentage: total > 0 ? ((row.views / total) * 100).toFixed(1) : 0,
+        engine: engine
+      };
+    });
+
+    res.json(result);
+  });
+});
+
+// 6. Statistiques d'appareils
 router.get('/devices', (req, res) => {
   const period = req.query.period || '30d';
   const periodFilter = getPeriodFilter(period);
@@ -288,7 +336,7 @@ router.get('/devices', (req, res) => {
   });
 });
 
-// 6. Statistiques de navigateurs
+// 7. Statistiques de navigateurs
 router.get('/browsers', (req, res) => {
   const period = req.query.period || '30d';
   const periodFilter = getPeriodFilter(period);
@@ -323,7 +371,7 @@ router.get('/browsers', (req, res) => {
   });
 });
 
-// 7. Statistiques temps réel
+// 8. Statistiques temps réel
 router.get('/realtime', (req, res) => {
   // Visiteurs actuels (actifs dans les 5 dernières minutes)
   const realtimeQuery = `
@@ -399,7 +447,7 @@ router.get('/realtime', (req, res) => {
   });
 });
 
-// 8. Enregistrer une vue de page (endpoint pour le tracking frontend)
+// 9. Enregistrer une vue de page (endpoint pour le tracking frontend)
 router.post('/track', (req, res) => {
   const {
     url,
@@ -414,13 +462,22 @@ router.post('/track', (req, res) => {
   const device_type = getDeviceType(user_agent);
   const browser = getBrowser(user_agent);
   
+  // Déterminer le code pays basé sur l'IP
+  let country_code = 'FR'; // Par défaut France pour compatibilité
+  
+  // Détection localhost/développement -> Canada
+  if (ip_address === '::1' || ip_address === '127.0.0.1' || ip_address === 'localhost' || ip_address?.startsWith('192.168.') || ip_address?.startsWith('10.') || ip_address?.startsWith('172.')) {
+    country_code = 'CA'; // Canada pour développement local
+  }
+  // TODO: Ajouter service de géolocalisation IP pour production (ex: MaxMind, ipapi.co)
+  
   // Insérer la vue de page
   const insertQuery = `
-    INSERT INTO page_views (url, title, visitor_id, session_id, ip_address, user_agent, referrer, device_type, browser)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO page_views (url, title, visitor_id, session_id, ip_address, user_agent, referrer, country_code, device_type, browser)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `;
 
-  req.db.run(insertQuery, [url, title, visitor_id, session_id, ip_address, user_agent, referrer, device_type, browser], function(err) {
+  req.db.run(insertQuery, [url, title, visitor_id, session_id, ip_address, user_agent, referrer, country_code, device_type, browser], function(err) {
     if (err) {
       console.error('Error tracking page view:', err);
       return res.status(500).json({ error: 'Failed to track page view' });
@@ -442,7 +499,7 @@ router.post('/track', (req, res) => {
   });
 });
 
-// 9. Enregistrer une interaction
+// 10. Enregistrer une interaction
 router.post('/interaction', (req, res) => {
   const {
     page_url,
@@ -467,7 +524,7 @@ router.post('/interaction', (req, res) => {
   });
 });
 
-// 10. Données d'évolution temporelle (timeline)
+// 11. Données d'évolution temporelle (timeline)
 router.get('/timeline', (req, res) => {
   const period = req.query.period || '30d';
   const periodFilter = getPeriodFilter(period);
@@ -545,6 +602,77 @@ router.get('/timeline', (req, res) => {
       data: timelineData,
       totalDays: timelineData.length
     });
+  });
+});
+
+// 12. Export des données
+router.get('/export', (req, res) => {
+  const period = req.query.period || '30d';
+  const format = req.query.format || 'csv';
+  const periodFilter = getPeriodFilter(period);
+  
+  const query = `
+    SELECT 
+      DATE(pv.created_at) as date,
+      COUNT(*) as views,
+      COUNT(DISTINCT pv.visitor_id) as visitors,
+      pv.device_type,
+      pv.browser,
+      pv.referrer,
+      COALESCE(interactions.likes, 0) as likes,
+      COALESCE(interactions.comments, 0) as comments
+    FROM page_views pv
+    LEFT JOIN (
+      SELECT 
+        DATE(created_at) as date,
+        SUM(CASE WHEN interaction_type = 'like' THEN 1 ELSE 0 END) as likes,
+        SUM(CASE WHEN interaction_type = 'comment' THEN 1 ELSE 0 END) as comments
+      FROM page_interactions 
+      WHERE created_at >= ${periodFilter}
+      GROUP BY DATE(created_at)
+    ) interactions ON DATE(pv.created_at) = interactions.date
+    WHERE pv.created_at >= ${periodFilter}
+    GROUP BY DATE(pv.created_at), pv.device_type, pv.browser, pv.referrer
+    ORDER BY pv.created_at DESC
+  `;
+
+  req.db.all(query, [], (err, rows) => {
+    if (err) {
+      console.error('Error fetching export data:', err);
+      return res.status(500).json({ error: 'Failed to fetch export data' });
+    }
+
+    if (format === 'csv') {
+      // Générer CSV
+      const headers = ['Date', 'Vues', 'Visiteurs', 'Appareil', 'Navigateur', 'Référent', 'Likes', 'Commentaires'];
+      const csvData = [
+        headers.join(','),
+        ...rows.map(row => [
+          row.date,
+          row.views,
+          row.visitors,
+          row.device_type || 'inconnu',
+          row.browser || 'inconnu',
+          row.referrer || 'direct',
+          row.likes,
+          row.comments
+        ].join(','))
+      ].join('\n');
+
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename="visit-stats-${period}.csv"`);
+      res.send(csvData);
+    } else {
+      // Format JSON
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Content-Disposition', `attachment; filename="visit-stats-${period}.json"`);
+      res.json({
+        period: period,
+        exported_at: new Date().toISOString(),
+        total_records: rows.length,
+        data: rows
+      });
+    }
   });
 });
 

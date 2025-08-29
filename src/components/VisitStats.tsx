@@ -129,6 +129,25 @@ const VisitStats = () => {
     setIsRefreshing(false);
   };
 
+  const handleExport = async (format: 'csv' | 'json' = 'csv') => {
+    try {
+      const blob = await visitStatsService.exportStats(selectedPeriod, format);
+      
+      // Créer un lien de téléchargement
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `visit-stats-${selectedPeriod}.${format}`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('❌ Erreur lors de l\'export:', error);
+      alert('Erreur lors de l\'export des données');
+    }
+  };
+
   const toggleDetails = (section: keyof typeof showDetails) => {
     setShowDetails(prev => ({
       ...prev,
@@ -199,7 +218,10 @@ const VisitStats = () => {
           </button>
           
           {/* Bouton d'export */}
-          <button className="flex items-center space-x-2 px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700">
+          <button 
+            onClick={() => handleExport('csv')}
+            className="flex items-center space-x-2 px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700"
+          >
             <Download className="h-4 w-4" />
             <span>Exporter</span>
           </button>
