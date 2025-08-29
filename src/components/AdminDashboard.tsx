@@ -10,12 +10,13 @@ import SupplierManagement from './SupplierManagement';
 import OrderManagement from './OrderManagement';
 import CustomerDetails from './CustomerDetails';
 import EmailManager from './EmailManager';
+import VisitStats from './VisitStats';
 
 const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState(() => {
     // Restaurer l'onglet sauvegardé lors du rafraîchissement
     const savedTab = localStorage.getItem('adminActiveTab');
-    const validTabs = ['overview', 'products', 'stock', 'suppliers', 'import-export', 'reports', 'account-requests', 'customers', 'orders', 'emails', 'alerts'];
+    const validTabs = ['overview', 'products', 'stock', 'suppliers', 'import-export', 'reports', 'account-requests', 'customers', 'orders', 'emails', 'alerts', 'visit-stats'];
     if (savedTab && validTabs.includes(savedTab)) {
       return savedTab;
     }
@@ -325,6 +326,7 @@ const AdminDashboard = () => {
                 { id: 'suppliers', name: 'Fournisseurs', icon: Users },
                 { id: 'import-export', name: 'Import/Export', icon: Download },
                 { id: 'reports', name: 'Rapports', icon: FileText },
+                { id: 'visit-stats', name: 'Statistiques', icon: TrendingUp },
                 { id: 'account-requests', name: 'Demandes', icon: Clock },
                 { id: 'customers', name: 'Clients', icon: Users },
                 { id: 'orders', name: 'Commandes', icon: ShoppingBag },
@@ -371,6 +373,7 @@ const AdminDashboard = () => {
               suppliers: { name: 'Fournisseurs', icon: Users, color: 'bg-purple-500' },
               'import-export': { name: 'Import/Export', icon: Download, color: 'bg-indigo-500' },
               reports: { name: 'Rapports', icon: FileText, color: 'bg-pink-500' },
+              'visit-stats': { name: 'Statistiques', icon: TrendingUp, color: 'bg-emerald-500' },
               'account-requests': { name: 'Demandes', icon: Clock, color: 'bg-orange-500' },
               customers: { name: 'Clients', icon: Users, color: 'bg-teal-500' },
               orders: { name: 'Commandes', icon: ShoppingBag, color: 'bg-red-500' },
@@ -407,6 +410,7 @@ const AdminDashboard = () => {
                     suppliers: { name: 'Fournisseurs', icon: Users },
                     'import-export': { name: 'Import/Export', icon: Download },
                     reports: { name: 'Rapports', icon: FileText },
+                    'visit-stats': { name: 'Statistiques', icon: TrendingUp },
                     'account-requests': { name: 'Demandes', icon: Clock },
                     customers: { name: 'Clients', icon: Users },
                     orders: { name: 'Commandes', icon: ShoppingBag },
@@ -583,6 +587,13 @@ const AdminDashboard = () => {
                       orders={orders}
                       users={users}
                     />
+                  </div>
+                )}
+
+                {/* Visit Stats Tab */}
+                {activeTab === 'visit-stats' && (
+                  <div className="mt-8">
+                    <VisitStats />
                   </div>
                 )}
 
@@ -937,6 +948,7 @@ const AdminDashboard = () => {
               suppliers: { name: 'Fournisseurs', icon: Users },
               'import-export': { name: 'Import/Export', icon: Download },
               reports: { name: 'Rapports', icon: FileText },
+              'visit-stats': { name: 'Statistiques', icon: TrendingUp },
               'account-requests': { name: 'Demandes', icon: Clock },
               customers: { name: 'Clients', icon: Users },
               orders: { name: 'Commandes', icon: ShoppingBag },
@@ -1113,6 +1125,13 @@ const AdminDashboard = () => {
                 orders={orders}
                 users={users}
               />
+            </div>
+          )}
+
+          {/* Visit Stats Tab */}
+          {activeTab === 'visit-stats' && (
+            <div className="mt-8">
+              <VisitStats />
             </div>
           )}
 

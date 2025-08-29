@@ -10,6 +10,9 @@ const path = require('path');
 const fs = require('fs');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
+// Importer les routes de statistiques
+const visitStatsRoutes = require('./visit-stats-routes');
+
 const app = express();
 const PORT = process.env.PORT || 3001;
 const JWT_SECRET = process.env.JWT_SECRET || 'larguer-les-amar-secret-key';
@@ -1666,10 +1669,14 @@ app.get('/api/certificates-test', (req, res) => {
   res.json({ status: 'OK', message: 'Route certificats accessible' });
 });
 
+// Routes pour les statistiques de visite
+app.use('/api/visit-stats', authenticateToken, visitStatsRoutes);
+
 // Démarrer le serveur
 app.listen(PORT, () => {
   console.log(`🚀 Serveur backend démarré sur http://localhost:${PORT}`);
   console.log(`📊 Base de données SQLite initialisée`);
+  console.log(`📈 API Statistiques de visite disponible sur /api/visit-stats`);
 });
 
 // ========================
