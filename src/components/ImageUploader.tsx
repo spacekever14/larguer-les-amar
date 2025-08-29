@@ -4,6 +4,7 @@ import {
   Eye, RotateCw, Check, AlertCircle
 } from 'lucide-react';
 import { ImageUpload } from '../types';
+import { getImageUrl, getImageFallback } from '../utils/imageUtils';
 
 interface ImageUploaderProps {
   images: string[];
@@ -263,10 +264,11 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({
                     onDrop={() => handleDropImage(index)}
                   >
                     <img
-                      src={imageUrl}
+                      src={getImageUrl(imageUrl)}
                       alt={`Image ${index + 1}`}
                       className="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform"
                       onClick={() => setPreviewImage(imageUrl)}
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).src = getImageFallback(); }}
                     />
                     
                     {/* Overlay avec actions */}
@@ -432,7 +434,18 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({
         {/* Footer */}
         <div className="bg-gray-50 px-6 py-4 border-t flex justify-end space-x-3">
           <button
-            onClick={onClose}
+            onClick={() => {
+              // Émettre un événement avec les images mises à jour
+              const event = new CustomEvent('imageUpdated', {
+                detail: {
+                  imageUrl: images[0] || null,
+                  images: images
+                }
+              });
+              window.dispatchEvent(event);
+              
+              onClose();
+            }}
             className="bg-green-600 text-white px-6 py-2 rounded-md hover:bg-green-700"
           >
             Terminer
@@ -448,9 +461,10 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({
         >
           <div className="relative max-w-4xl max-h-[90vh] p-4">
             <img
-              src={previewImage}
+              src={getImageUrl(previewImage as string)}
               alt="Aperçu"
               className="max-w-full max-h-full object-contain rounded-lg"
+              onError={(e) => { (e.currentTarget as HTMLImageElement).src = getImageFallback(); }}
             />
             <button
               onClick={() => setPreviewImage(null)}

@@ -9,6 +9,7 @@ import ImportExport from './ImportExport';
 import CategoryManager from './CategoryManager';
 import ImageUploader from './ImageUploader';
 import PriceTierManager from './PriceTierManager';
+import { getImageUrl, getImageFallback } from '../utils/imageUtils';
 
 interface ProductManagementProps {
   products: Product[];
@@ -139,6 +140,22 @@ const ProductManagement: React.FC<ProductManagementProps> = ({ products, onProdu
   useEffect(() => {
     applyFilters();
   }, [products, filters, searchTerm, sortBy, sortOrder]);
+
+  // Gestionnaire d'événement pour ouvrir l'uploader d'images
+  useEffect(() => {
+    const handleOpenImageUploader = (event: CustomEvent) => {
+      const { product } = event.detail;
+      setImageEditingProduct(product);
+      setCurrentProductImages(product.images || (product.imageUrl ? [product.imageUrl] : []));
+      setShowImageUploader(true);
+    };
+
+    window.addEventListener('openImageUploader', handleOpenImageUploader as EventListener);
+
+    return () => {
+      window.removeEventListener('openImageUploader', handleOpenImageUploader as EventListener);
+    };
+  }, []);
 
   const applyFilters = () => {
     let filtered = [...products];
@@ -410,30 +427,14 @@ const ProductManagement: React.FC<ProductManagementProps> = ({ products, onProdu
   };
 
   const handleCloseImageUploader = async () => {
-    // Si on modifiait les images d'un produit existant, sauvegarder automatiquement
-    if (imageEditingProduct) {
-      try {
-        await productsApi.update(imageEditingProduct.id, {
-          images: imageEditingProduct.images,
-          imageUrl: imageEditingProduct.imageUrl
-        });
-        
-        // Mettre à jour la liste des produits
-        onProductsChange();
-        
-        // Rafraîchir automatiquement la page pour voir les changements
-        console.log('Images sauvegardées, rafraîchissement dans 500ms...');
-        setTimeout(() => {
-          window.location.reload();
-        }, 500); // Petit délai pour que la sauvegarde soit terminée
-        
-      } catch (error) {
-        console.error('Erreur lors de la sauvegarde des images:', error);
-        // Même en cas d'erreur, on ferme le modal
-      }
-    }
-    
     setShowImageUploader(false);
+
+    // Si on a un produit en cours d'édition d'images, mettre à jour le formulaire
+    if (imageEditingProduct && currentProductImages.length > 0) {
+      // Rafraîchir les produits via le callback parent
+      onProductsChange();
+    }
+
     setImageEditingProduct(null);
     setCurrentProductImages([]);
   };
@@ -785,8 +786,11 @@ const ProductManagement: React.FC<ProductManagementProps> = ({ products, onProdu
                     <div className="h-10 w-10 flex-shrink-0">
                       <img
                         className="h-10 w-10 rounded-lg object-cover"
-                        src={product.imageUrl || '/images/larguer-les-amar-logo.png'}
+                        src={getImageUrl(product.imageUrl)}
                         alt=""
+                        onError={(e) => {
+                          e.currentTarget.src = getImageFallback();
+                        }}
                       />
                     </div>
                     <div className="ml-4">
@@ -994,6 +998,25 @@ const ProductModal: React.FC<ProductModalProps> = ({
   onClearError
 }) => {
   const [formData, setFormData] = useState(product);
+
+  // Écouter les changements d'images depuis l'uploader
+  useEffect(() => {
+    const handleImageUpdate = (event: CustomEvent) => {
+      const { imageUrl, images } = event.detail;
+      setFormData(prev => ({
+        ...prev,
+        imageUrl: imageUrl,
+        images: images
+      }));
+    };
+
+    window.addEventListener('imageUpdated', handleImageUpdate as EventListener);
+
+    return () => {
+      window.removeEventListener('imageUpdated', handleImageUpdate as EventListener);
+    };
+  }, [product.id]); // Re-s'abonner quand le produit change
+
   const [activeTab, setActiveTab] = useState('basic');
 
   const allCategories = getAllCategories();
@@ -1081,6 +1104,49 @@ const ProductModal: React.FC<ProductModalProps> = ({
                       rows={4}
                       className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Image principale
+                    </label>
+                    <div className="flex items-center space-x-4">
+                      {/* Aperçu de l'image */}
+                      <div className="relative">
+                        {formData.imageUrl ? (
+                          <img
+                            src={getImageUrl(formData.imageUrl)}
+                            alt="Aperçu"
+                            className="w-20 h-20 object-cover rounded-lg border border-gray-300"
+                            onError={(e) => {
+                              e.currentTarget.src = getImageFallback();
+                            }}
+                          />
+                        ) : (
+                          <div className="w-20 h-20 bg-gray-100 border border-gray-300 rounded-lg flex items-center justify-center">
+                            <ImageIcon className="w-8 h-8 text-gray-400" />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Bouton pour ouvrir l'uploader */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          // Ouvrir l'uploader d'images
+                          const event = new CustomEvent('openImageUploader', {
+                            detail: { product: formData }
+                          });
+                          window.dispatchEvent(event);
+                        }}
+                        className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm font-medium"
+                      >
+                        {formData.imageUrl ? 'Modifier l\'image' : 'Ajouter une image'}
+                      </button>
+                    </div>
+                    <p className="mt-1 text-xs text-gray-500">
+                      Image principale du produit (sera affichée dans le catalogue)
+                    </p>
                   </div>
 
                   {/* Catégorie, Sous-catégorie et Taille */}

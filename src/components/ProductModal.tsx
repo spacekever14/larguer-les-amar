@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { X, ShoppingCart, AlertTriangle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, ShoppingCart, AlertTriangle, Plus, Minus, TrendingDown } from 'lucide-react';
 import { Product } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { calculateTierPrice, calculateSavings, getNextTier } from '../utils/pricing';
+import { getImageUrl, getImageFallback } from '../utils/imageUtils';
 
 interface ProductModalProps {
   product: Product;
@@ -84,9 +86,12 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) => {
             <div className="space-y-4">
               <div className="relative">
                 <img
-                  src={product.imageUrl || '/images/larguer-les-amar-logo.png'}
+                  src={getImageUrl(product.imageUrl)}
                   alt={product.name}
                   className="w-full h-80 object-cover rounded-lg"
+                  onError={(e) => {
+                    e.currentTarget.src = getImageFallback();
+                  }}
                 />
                 
                 {/* Status badges */}

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { getImageUrl, getImageFallback } from '../utils/imageUtils';
 
 interface CheckoutPageProps {
   onNavigate: (page: string) => void;
@@ -892,9 +893,12 @@ Veuillez vérifier vos informations de carte et réessayer.`);
                 {items.map((item) => (
                   <div key={item.product.id} className="flex items-center space-x-3">
                     <img
-                      src={item.product.imageUrl || '/images/placeholder.jpg'}
+                      src={getImageUrl(item.product.imageUrl)}
                       alt={item.product.name}
                       className="w-12 h-12 object-cover rounded"
+                      onError={(e) => {
+                        e.currentTarget.src = getImageFallback();
+                      }}
                     />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-gray-900 truncate">

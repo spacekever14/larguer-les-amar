@@ -4,6 +4,7 @@ import { Product, CustomCategory } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { calculateTierPrice, calculateSavings, getNextTier } from '../utils/pricing';
+import { getImageUrl, getImageFallback } from '../utils/imageUtils';
 
 interface ProductCardProps {
   product: Product;
@@ -78,11 +79,14 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
     >
       <div className="relative">
         <img
-          src={product.imageUrl || '/images/larguer-les-amar-logo.png'}
+          src={getImageUrl(product.imageUrl)}
           alt={product.name}
           className={`w-full h-48 object-cover group-hover:scale-105 transition-transform duration-300 ${
             isOutOfStock ? 'grayscale-[0.5]' : ''
           }`}
+          onError={(e) => {
+            e.currentTarget.src = getImageFallback();
+          }}
         />
         
         {/* Status badges */}

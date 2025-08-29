@@ -3,6 +3,7 @@ import { ShoppingCart, Plus, Minus, Trash2, ArrowRight, TrendingDown } from 'luc
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { calculateTierPrice, calculateTotalPrice, calculateSavings } from '../utils/pricing';
+import { getImageUrl, getImageFallback } from '../utils/imageUtils';
 
 interface CartPageProps {
   onNavigate: (page: string) => void;
@@ -84,11 +85,11 @@ const CartPage: React.FC<CartPageProps> = ({ onNavigate }) => {
               <div key={item.product.id} className="bg-white rounded-lg shadow p-6">
                 <div className="flex items-start gap-4">
                   <img
-                    src={item.product.imageUrl || '/images/larguer-les-amar-logo.png'}
+                    src={getImageUrl(item.product.imageUrl)}
                     alt={item.product.name}
                     className="w-20 h-20 object-cover rounded-lg"
                     onError={(e) => {
-                      e.currentTarget.src = '/images/larguer-les-amar-logo.png';
+                      e.currentTarget.src = getImageFallback();
                     }}
                   />
                   
