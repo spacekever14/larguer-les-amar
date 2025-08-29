@@ -12,6 +12,7 @@ const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
 // Importer les routes de statistiques
 const visitStatsRoutes = require('./visit-stats-routes');
+const reportsRoutes = require('./reports-routes');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -1672,11 +1673,15 @@ app.get('/api/certificates-test', (req, res) => {
 // Routes pour les statistiques de visite
 app.use('/api/visit-stats', authenticateToken, visitStatsRoutes);
 
+// Routes pour les rapports et analyses
+app.use('/api/reports', authenticateToken, reportsRoutes);
+
 // Démarrer le serveur
 app.listen(PORT, () => {
   console.log(`🚀 Serveur backend démarré sur http://localhost:${PORT}`);
   console.log(`📊 Base de données SQLite initialisée`);
   console.log(`📈 API Statistiques de visite disponible sur /api/visit-stats`);
+  console.log(`📋 API Rapports et analyses disponible sur /api/reports`);
 });
 
 // ========================

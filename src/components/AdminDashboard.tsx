@@ -5,7 +5,7 @@ import { Product, User, Order, StockAlert, AccountRequest } from '../types';
 import ProductManagement from './ProductManagement';
 import StockManagement from './StockManagement';
 import ImportExport from './ImportExport';
-import Reports from './Reports';
+import ReportsEnhanced from './ReportsEnhanced';
 import SupplierManagement from './SupplierManagement';
 import OrderManagement from './OrderManagement';
 import CustomerDetails from './CustomerDetails';
@@ -582,7 +582,7 @@ const AdminDashboard = () => {
                 {/* Reports Tab */}
                 {activeTab === 'reports' && (
                   <div className="mt-8">
-                    <Reports 
+                    <ReportsEnhanced 
                       products={products} 
                       orders={orders}
                       users={users}
@@ -1120,7 +1120,7 @@ const AdminDashboard = () => {
           {/* Reports Tab */}
           {activeTab === 'reports' && (
             <div className="mt-8">
-              <Reports 
+              <ReportsEnhanced 
                 products={products} 
                 orders={orders}
                 users={users}
