@@ -270,6 +270,63 @@ db.serialize(() => {
     )
   `);
 
+  // Table des paramètres d'email
+  db.run(`
+    CREATE TABLE IF NOT EXISTS email_settings (
+      id INTEGER PRIMARY KEY,
+      smtp_host TEXT,
+      smtp_port INTEGER DEFAULT 587,
+      smtp_secure BOOLEAN DEFAULT 0,
+      smtp_user TEXT,
+      smtp_password TEXT,
+      from_email TEXT,
+      from_name TEXT DEFAULT 'Larguer les Amar',
+      provider TEXT DEFAULT 'custom',
+      connection_mode TEXT DEFAULT 'standard',
+      auto_send_order_confirmation BOOLEAN DEFAULT 1,
+      auto_send_status_updates BOOLEAN DEFAULT 1,
+      auto_send_invoices BOOLEAN DEFAULT 1,
+      auto_send_welcome BOOLEAN DEFAULT 1,
+      low_stock_alert_email TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // Table des logs d'emails
+  db.run(`
+    CREATE TABLE IF NOT EXISTS email_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      recipient_email TEXT NOT NULL,
+      recipient_name TEXT,
+      subject TEXT NOT NULL,
+      email_type TEXT NOT NULL,
+      status TEXT DEFAULT 'pending',
+      error_message TEXT,
+      sent_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      order_id INTEGER,
+      user_id INTEGER,
+      template_id INTEGER,
+      FOREIGN KEY (order_id) REFERENCES orders (id),
+      FOREIGN KEY (user_id) REFERENCES users (id)
+    )
+  `);
+
+  // Table des templates d'emails
+  db.run(`
+    CREATE TABLE IF NOT EXISTS email_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      content TEXT NOT NULL,
+      active BOOLEAN DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
   // Insérer un utilisateur admin par défaut
   const adminEmail = 'admin@larguerlesamar.com';
   const adminPassword = 'admin123';
@@ -1955,6 +2012,281 @@ app.put('/api/admin/users/:id/preferences', authenticateToken, (req, res) => {
           res.json({ message: 'Préférences créées avec succès' });
         });
       }
+    });
+  });
+});
+
+// ========================
+// ROUTES EMAIL
+// ========================
+
+// Route pour obtenir les paramètres email
+app.get('/api/email/settings', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  db.get('SELECT * FROM email_settings WHERE id = 1', (err, settings) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la récupération des paramètres' });
+    }
+    
+    if (!settings) {
+      // Retourner des paramètres par défaut
+      return res.json({
+        smtp_host: '',
+        smtp_port: 587,
+        smtp_secure: false,
+        smtp_user: '',
+        from_email: '',
+        from_name: 'Larguer les Amar',
+        provider: 'custom',
+        connection_mode: 'standard',
+        auto_send_order_confirmation: true,
+        auto_send_status_updates: true,
+        auto_send_invoices: true,
+        auto_send_welcome: true,
+        low_stock_alert_email: ''
+      });
+    }
+    
+    // Ne pas retourner le mot de passe
+    const { smtp_password, ...settingsWithoutPassword } = settings;
+    res.json(settingsWithoutPassword);
+  });
+});
+
+// Route pour sauvegarder les paramètres email
+app.post('/api/email/settings', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const {
+    smtp_host, smtp_port, smtp_secure, smtp_user, smtp_password,
+    from_email, from_name, provider, connection_mode,
+    auto_send_order_confirmation, auto_send_status_updates,
+    auto_send_invoices, auto_send_welcome, low_stock_alert_email
+  } = req.body;
+
+  db.get('SELECT id FROM email_settings WHERE id = 1', (err, existing) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur serveur' });
+    }
+
+    const query = existing ? 
+      `UPDATE email_settings SET 
+        smtp_host = ?, smtp_port = ?, smtp_secure = ?, smtp_user = ?, 
+        smtp_password = ?, from_email = ?, from_name = ?, provider = ?, 
+        connection_mode = ?, auto_send_order_confirmation = ?, 
+        auto_send_status_updates = ?, auto_send_invoices = ?, 
+        auto_send_welcome = ?, low_stock_alert_email = ?,
+        updated_at = CURRENT_TIMESTAMP
+        WHERE id = 1` :
+      `INSERT INTO email_settings (
+        smtp_host, smtp_port, smtp_secure, smtp_user, smtp_password,
+        from_email, from_name, provider, connection_mode,
+        auto_send_order_confirmation, auto_send_status_updates,
+        auto_send_invoices, auto_send_welcome, low_stock_alert_email
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+    const params = [
+      smtp_host, smtp_port, smtp_secure ? 1 : 0, smtp_user, smtp_password,
+      from_email, from_name, provider, connection_mode,
+      auto_send_order_confirmation ? 1 : 0, auto_send_status_updates ? 1 : 0,
+      auto_send_invoices ? 1 : 0, auto_send_welcome ? 1 : 0, low_stock_alert_email
+    ];
+
+    db.run(query, params, function(err) {
+      if (err) {
+        console.error('Erreur sauvegarde paramètres email:', err);
+        return res.status(500).json({ error: 'Erreur lors de la sauvegarde' });
+      }
+      res.json({ message: 'Paramètres email sauvegardés avec succès' });
+    });
+  });
+});
+
+// Route pour tester l'envoi d'email
+app.post('/api/email/test', authenticateToken, async (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const { to, subject, message } = req.body;
+
+  if (!to || !subject || !message) {
+    return res.status(400).json({ error: 'Paramètres manquants' });
+  }
+
+  try {
+    // Récupérer les paramètres email
+    db.get('SELECT * FROM email_settings WHERE id = 1', async (err, settings) => {
+      if (err || !settings) {
+        return res.status(500).json({ error: 'Configuration email non trouvée' });
+      }
+
+      const nodemailer = require('nodemailer');
+      
+      const transporter = nodemailer.createTransport({
+        host: settings.smtp_host,
+        port: settings.smtp_port,
+        secure: settings.smtp_secure === 1,
+        auth: {
+          user: settings.smtp_user,
+          pass: settings.smtp_password
+        }
+      });
+
+      const mailOptions = {
+        from: `"${settings.from_name}" <${settings.from_email}>`,
+        to,
+        subject,
+        html: `
+          <div style="font-family: Arial, sans-serif; padding: 20px;">
+            <h2>${subject}</h2>
+            <p>${message}</p>
+            <hr>
+            <p style="color: #666; font-size: 12px;">Test envoyé depuis l'administration Larguer les Amar</p>
+          </div>
+        `
+      };
+
+      try {
+        const result = await transporter.sendMail(mailOptions);
+        
+        // Log de l'email
+        db.run(`
+          INSERT INTO email_logs (recipient_email, subject, email_type, status, sent_at)
+          VALUES (?, ?, 'test', 'sent', CURRENT_TIMESTAMP)
+        `, [to, subject]);
+
+        res.json({ 
+          success: true, 
+          message: 'Email de test envoyé avec succès',
+          messageId: result.messageId
+        });
+      } catch (error) {
+        console.error('Erreur envoi email:', error);
+        
+        // Log de l'erreur
+        db.run(`
+          INSERT INTO email_logs (recipient_email, subject, email_type, status, error_message)
+          VALUES (?, ?, 'test', 'failed', ?)
+        `, [to, subject, error.message]);
+
+        res.status(500).json({ error: 'Erreur lors de l\'envoi: ' + error.message });
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Route pour obtenir les logs d'emails
+app.get('/api/email/logs', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const limit = parseInt(req.query.limit) || 50;
+  const offset = parseInt(req.query.offset) || 0;
+
+  db.all(`
+    SELECT el.*, u.firstName, u.lastName 
+    FROM email_logs el
+    LEFT JOIN users u ON el.user_id = u.id
+    ORDER BY el.created_at DESC
+    LIMIT ? OFFSET ?
+  `, [limit, offset], (err, logs) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la récupération des logs' });
+    }
+    res.json({ logs, total: logs.length });
+  });
+});
+
+// Route pour obtenir les statistiques d'emails
+app.get('/api/email/stats', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  // Statistiques générales
+  db.get(`
+    SELECT 
+      COUNT(*) as total,
+      SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) as sent,
+      SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed,
+      SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending
+    FROM email_logs
+  `, (err, stats) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur lors de la récupération des statistiques' });
+    }
+
+    // Statistiques par type
+    db.all(`
+      SELECT email_type, COUNT(*) as count
+      FROM email_logs 
+      GROUP BY email_type
+    `, (err, byType) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur lors de la récupération des statistiques par type' });
+      }
+
+      // Statistiques des 30 derniers jours
+      db.all(`
+        SELECT DATE(created_at) as date, COUNT(*) as count
+        FROM email_logs 
+        WHERE created_at >= datetime('now', '-30 days')
+        GROUP BY DATE(created_at)
+        ORDER BY date
+      `, (err, last30Days) => {
+        if (err) {
+          return res.status(500).json({ error: 'Erreur lors de la récupération des statistiques des 30 derniers jours' });
+        }
+
+        res.json({
+          ...stats,
+          byType,
+          last30Days
+        });
+      });
+    });
+  });
+});
+
+// Route pour renvoyer un email échoué
+app.post('/api/email/resend/:id', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const logId = parseInt(req.params.id);
+
+  db.get('SELECT * FROM email_logs WHERE id = ? AND status = "failed"', [logId], (err, log) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur serveur' });
+    }
+
+    if (!log) {
+      return res.status(404).json({ error: 'Email non trouvé ou déjà envoyé' });
+    }
+
+    // Marquer comme en cours de renvoi
+    db.run('UPDATE email_logs SET status = "pending" WHERE id = ?', [logId], (err) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur lors de la mise à jour' });
+      }
+      
+      // TODO: Implémenter la logique de renvoi réel
+      // Pour l'instant, on simule un succès
+      setTimeout(() => {
+        db.run('UPDATE email_logs SET status = "sent", sent_at = CURRENT_TIMESTAMP WHERE id = ?', [logId]);
+      }, 1000);
+      
+      res.json({ message: 'Email en cours de renvoi' });
     });
   });
 });

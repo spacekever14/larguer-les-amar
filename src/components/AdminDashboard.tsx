@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { BarChart3, Package, Users, ShoppingBag, AlertTriangle, TrendingUp, UserCheck, UserX, Clock, Archive, FileText, Download, Search, SortAsc, SortDesc } from 'lucide-react';
+import { BarChart3, Package, Users, ShoppingBag, AlertTriangle, TrendingUp, UserCheck, UserX, Clock, Archive, FileText, Download, Search, SortAsc, SortDesc, Mail } from 'lucide-react';
 import { adminApi, productsApi } from '../services/api';
 import { Product, User, Order, StockAlert, AccountRequest } from '../types';
 import ProductManagement from './ProductManagement';
@@ -9,12 +9,13 @@ import Reports from './Reports';
 import SupplierManagement from './SupplierManagement';
 import OrderManagement from './OrderManagement';
 import CustomerDetails from './CustomerDetails';
+import EmailManager from './EmailManager';
 
 const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState(() => {
     // Restaurer l'onglet sauvegardé lors du rafraîchissement
     const savedTab = localStorage.getItem('adminActiveTab');
-    const validTabs = ['overview', 'products', 'stock', 'suppliers', 'import-export', 'reports', 'account-requests', 'customers', 'orders', 'alerts'];
+    const validTabs = ['overview', 'products', 'stock', 'suppliers', 'import-export', 'reports', 'account-requests', 'customers', 'orders', 'emails', 'alerts'];
     if (savedTab && validTabs.includes(savedTab)) {
       return savedTab;
     }
@@ -262,6 +263,7 @@ const AdminDashboard = () => {
               { id: 'account-requests', name: 'Demandes d\'ouverture', icon: Clock },
               { id: 'customers', name: 'Clients', icon: Users },
               { id: 'orders', name: 'Commandes', icon: ShoppingBag },
+              { id: 'emails', name: 'Emails', icon: Mail },
               { id: 'alerts', name: 'Alertes Stock', icon: AlertTriangle }
             ].map((tab) => (
               <button
@@ -698,6 +700,13 @@ const AdminDashboard = () => {
               customers={users}
               onOrdersChange={loadDashboardData}
             />
+          </div>
+        )}
+
+        {/* Emails Tab */}
+        {activeTab === 'emails' && (
+          <div className="mt-8">
+            <EmailManager />
           </div>
         )}
 
