@@ -332,6 +332,29 @@ router.get('/realtime', (req, res) => {
     WHERE created_at >= datetime('now', '-5 minutes')
   `;
 
+  // Vues par minute (dernières 10 minutes)
+  const viewsPerMinuteQuery = `
+    SELECT COUNT(*) as total_views
+    FROM page_views 
+    WHERE created_at >= datetime('now', '-10 minutes')
+  `;
+
+  // Taux de rebond (sessions avec une seule page)
+  const bounceRateQuery = `
+    SELECT 
+      COUNT(*) as single_page_sessions,
+      (SELECT COUNT(*) FROM visitor_sessions WHERE start_time >= datetime('now', '-1 hour')) as total_sessions
+    FROM visitor_sessions 
+    WHERE page_views_count = 1 AND start_time >= datetime('now', '-1 hour')
+  `;
+
+  // Durée de session moyenne (en secondes)
+  const sessionDurationQuery = `
+    SELECT AVG(duration) as avg_duration
+    FROM visitor_sessions 
+    WHERE duration > 0 AND start_time >= datetime('now', '-1 hour')
+  `;
+
   // Pages populaires en temps réel
   const topPagesQuery = `
     SELECT 
@@ -347,13 +370,23 @@ router.get('/realtime', (req, res) => {
 
   Promise.all([
     new Promise((resolve, reject) => req.db.get(realtimeQuery, (err, row) => err ? reject(err) : resolve(row))),
+    new Promise((resolve, reject) => req.db.get(viewsPerMinuteQuery, (err, row) => err ? reject(err) : resolve(row))),
+    new Promise((resolve, reject) => req.db.get(bounceRateQuery, (err, row) => err ? reject(err) : resolve(row))),
+    new Promise((resolve, reject) => req.db.get(sessionDurationQuery, (err, row) => err ? reject(err) : resolve(row))),
     new Promise((resolve, reject) => req.db.all(topPagesQuery, (err, rows) => err ? reject(err) : resolve(rows)))
-  ]).then(([realtime, topPages]) => {
+  ]).then(([realtime, viewsData, bounceData, durationData, topPages]) => {
+    const viewsPerMinute = viewsData.total_views > 0 ? (viewsData.total_views / 10).toFixed(1) : '0.0';
+    const bounceRate = bounceData.total_sessions > 0 ? 
+      ((bounceData.single_page_sessions / bounceData.total_sessions) * 100).toFixed(1) : '0.0';
+    const avgDurationSeconds = durationData.avg_duration || 0;
+    const avgDurationFormatted = avgDurationSeconds > 0 ? 
+      `${Math.floor(avgDurationSeconds / 60)}:${String(Math.floor(avgDurationSeconds % 60)).padStart(2, '0')}` : '0:00';
+
     res.json({
       currentVisitors: realtime.current_visitors || 0,
-      viewsPerMinute: Math.floor(Math.random() * 10) + 2, // Simulation
-      bounceRate: (Math.random() * 30 + 35).toFixed(1),
-      averageSessionDuration: Math.floor(Math.random() * 200) + 120,
+      viewsPerMinute: parseFloat(viewsPerMinute),
+      bounceRate: parseFloat(bounceRate),
+      averageSessionDuration: avgDurationFormatted,
       topPages: topPages.map(page => ({
         url: page.url,
         title: page.title || page.url,
@@ -431,6 +464,87 @@ router.post('/interaction', (req, res) => {
     }
 
     res.json({ success: true, id: this.lastID });
+  });
+});
+
+// 10. Données d'évolution temporelle (timeline)
+router.get('/timeline', (req, res) => {
+  const period = req.query.period || '30d';
+  const periodFilter = getPeriodFilter(period);
+  
+  // Déterminer l'intervalle de regroupement basé sur la période
+  let dateFormat;
+  let groupBy;
+  
+  switch(period) {
+    case '7d':
+      dateFormat = '%Y-%m-%d'; // Par jour
+      groupBy = 'day';
+      break;
+    case '30d':
+      dateFormat = '%Y-%m-%d'; // Par jour
+      groupBy = 'day';
+      break;
+    case '90d':
+      dateFormat = '%Y-%W'; // Par semaine
+      groupBy = 'week';
+      break;
+    case '365d':
+      dateFormat = '%Y-%m'; // Par mois
+      groupBy = 'month';
+      break;
+    default:
+      dateFormat = '%Y-%m-%d';
+      groupBy = 'day';
+  }
+
+  const query = `
+    SELECT 
+      strftime('${dateFormat}', created_at) as period,
+      COUNT(*) as views,
+      COUNT(DISTINCT visitor_id) as visitors,
+      COALESCE(interactions.likes, 0) as likes,
+      COALESCE(interactions.comments, 0) as comments,
+      DATE(created_at) as date
+    FROM page_views 
+    LEFT JOIN (
+      SELECT 
+        strftime('${dateFormat}', created_at) as period,
+        SUM(CASE WHEN interaction_type = 'like' THEN 1 ELSE 0 END) as likes,
+        SUM(CASE WHEN interaction_type = 'comment' THEN 1 ELSE 0 END) as comments
+      FROM page_interactions 
+      WHERE created_at >= ${periodFilter}
+      GROUP BY strftime('${dateFormat}', created_at)
+    ) interactions ON strftime('${dateFormat}', page_views.created_at) = interactions.period
+    WHERE page_views.created_at >= ${periodFilter}
+    GROUP BY strftime('${dateFormat}', created_at)
+    ORDER BY created_at ASC
+  `;
+
+  req.db.all(query, [], (err, rows) => {
+    if (err) {
+      console.error('Error fetching timeline data:', err);
+      return res.status(500).json({ error: 'Failed to fetch timeline data' });
+    }
+
+    // Formater les données pour le frontend
+    const timelineData = rows.map(row => ({
+      date: row.date || row.period,
+      period: row.period,
+      views: row.views,
+      visitors: row.visitors,
+      likes: row.likes,
+      comments: row.comments,
+      groupBy: groupBy
+    }));
+
+    res.json({
+      success: true,
+      period: period,
+      groupBy: groupBy,
+      data: timelineData,
+      totalDays: timelineData.length
+    });
   });
 });
 
