@@ -37,6 +37,49 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
   const [selectedSubcategory, setSelectedSubcategory] = useState<string | 'all'>('all');
   const [sortBy, setSortBy] = useState<'category' | 'name' | 'price' | 'stock'>('category');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [customCategories, setCustomCategories] = useState<any[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('customCategories') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  // Écouter les changements dans localStorage pour les catégories personnalisées
+  useEffect(() => {
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'customCategories') {
+        try {
+          const newCategories = JSON.parse(e.newValue || '[]');
+          setCustomCategories(newCategories);
+        } catch {
+          setCustomCategories([]);
+        }
+      }
+    };
+
+    // Écouter les changements de localStorage
+    window.addEventListener('storage', handleStorageChange);
+
+    // Aussi vérifier périodiquement les changements (pour les changements dans le même onglet)
+    const checkCategories = () => {
+      try {
+        const stored = JSON.parse(localStorage.getItem('customCategories') || '[]');
+        if (JSON.stringify(stored) !== JSON.stringify(customCategories)) {
+          setCustomCategories(stored);
+        }
+      } catch {
+        // Ignore les erreurs
+      }
+    };
+
+    const interval = setInterval(checkCategories, 1000); // Vérifier chaque seconde
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      clearInterval(interval);
+    };
+  }, [customCategories]);
 
   // Effet pour mettre à jour le terme de recherche quand searchQuery change
   useEffect(() => {
@@ -94,14 +137,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
       variants: apiProduct.variants,
       status: 'active'
     } as CatalogProduct));
-  }, [apiProducts]);  // Récupérer les catégories personnalisées depuis localStorage
-  const customCategories = useMemo(() => {
-    try {
-      return JSON.parse(localStorage.getItem('customCategories') || '[]');
-    } catch {
-      return [];
-    }
-  }, []);
+  }, [apiProducts]);  // Les catégories personnalisées sont maintenant gérées par l'état ci-dessus
 
   // Créer la liste des catégories pour le filtre
   const categories = useMemo(() => {
@@ -120,8 +156,30 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
       });
     });
 
+    // Ajouter les catégories legacy depuis les produits (pour compatibilité)
+    const legacyCategories = new Set<string>();
+    products.forEach(product => {
+      if (product.category && product.category !== 'Poissons' && !cats.find(c => c.key === product.category)) {
+        legacyCategories.add(product.category);
+      }
+    });
+    legacyCategories.forEach(cat => {
+      cats.push({
+        key: cat,
+        name: cat
+      });
+    });
+
+    // Toujours ajouter Poissons si pas déjà présent
+    if (!cats.find(c => c.key === 'Poissons')) {
+      cats.push({
+        key: 'Poissons',
+        name: 'Poissons'
+      });
+    }
+
     return cats;
-  }, [customCategories]);
+  }, [customCategories, products]);
 
   // Obtenir les sous-catégories de la catégorie sélectionnée
   const subcategories = useMemo(() => {
@@ -170,8 +228,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
     let filteredProducts = products.filter(product => {
       // Filtrage par catégorie
       if (selectedCategory !== 'all') {
-        // Utiliser customCategoryId pour le filtrage
-        if (product.customCategoryId !== selectedCategory) return false;
+        // Utiliser customCategoryId pour le filtrage, ou category pour compatibilité legacy
+        if (product.customCategoryId !== selectedCategory && product.category !== selectedCategory) return false;
       }
       
       // Filtrage par sous-catégorie
