@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { productsApi } from '../services/api';
-import { PriceTier } from '../types';
+import { PriceTier, ProductVariant } from '../types';
 
 export interface ApiProduct {
   id: number;
@@ -18,6 +18,8 @@ export interface ApiProduct {
   fishSize?: string;
   lowStockThreshold?: number;
   status?: string;
+  hasVariants?: boolean;
+  variants?: ProductVariant[];
 }
 
 export const useProducts = () => {

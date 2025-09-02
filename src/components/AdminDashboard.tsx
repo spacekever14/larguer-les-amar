@@ -29,6 +29,8 @@ const AdminDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedCustomer, setSelectedCustomer] = useState<User | null>(null);
+  // Ajout : état pour afficher l’alerte de reconnexion
+  const [showSessionAlert, setShowSessionAlert] = useState(false);
   const [tabDisplayMode, setTabDisplayMode] = useState<'classic' | 'cards' | 'sidebar' | 'compact'>(() => {
     // Restaurer le mode d'affichage sauvegardé lors du rafraîchissement
     const savedDisplayMode = localStorage.getItem('adminTabDisplayMode');
@@ -107,13 +109,22 @@ const AdminDashboard = () => {
         adminApi.getOrders(),
         adminApi.getAccountRequests()
       ]);
-      
       setProducts(productsData);
       setUsers(usersData);
       setOrders(ordersData);
       setAccountRequests(accountRequestsData);
-    } catch (err) {
+      // Si on reçoit des données mock côté admin, afficher l’alerte
+      if ((usersData as any)?.length && (usersData as any)[0]?.email === 'admin@larguerlesamar.com' && (usersData as any)[0]?.id === 1) {
+        setShowSessionAlert(true);
+      } else {
+        setShowSessionAlert(false);
+      }
+    } catch (err: any) {
       setError('Erreur lors du chargement des données');
+      // Si erreur 401/403, afficher l’alerte reconnexion
+      if (err?.response?.status === 401 || err?.response?.status === 403) {
+        setShowSessionAlert(true);
+      }
       console.error(err);
     } finally {
       setLoading(false);
@@ -251,6 +262,16 @@ const AdminDashboard = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {showSessionAlert && (
+        <div className="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-800 p-4 mb-6 max-w-2xl mx-auto mt-6 rounded shadow">
+          <div className="flex items-center">
+            <AlertTriangle className="h-6 w-6 mr-2 text-yellow-600" />
+            <span>
+              Votre session a expiré ou vous n’êtes plus connecté. <b>Veuillez vous reconnecter</b> pour accéder à toutes les fonctionnalités de l’administration.
+            </span>
+          </div>
+        </div>
+      )}
       <div className="bg-white shadow">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="py-6">

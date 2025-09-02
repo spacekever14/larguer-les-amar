@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShoppingCart, AlertTriangle, Check, TrendingDown } from 'lucide-react';
-import { Product, CustomCategory } from '../types';
+import { Product, CustomCategory, ProductVariant } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { calculateTierPrice, calculateSavings, getNextTier } from '../utils/pricing';
@@ -17,10 +17,28 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
   const { addToCart } = useCart();
   const [quantity, setQuantity] = React.useState(product.minOrder || 1);
   const [isAdded, setIsAdded] = React.useState(false);
+  const [selectedVariant, setSelectedVariant] = React.useState<ProductVariant | null>(null);
 
   const canViewPrice = isValidatedCustomer || user?.role === 'admin';
   const isLowStock = product.stock <= (product.lowStockThreshold || 10);
   const isOutOfStock = product.stock === 0;
+
+  // Créer un objet produit pour les calculs de prix (combine produit de base + variante)
+  const productForPricing = React.useMemo(() => {
+    if (!selectedVariant) return product;
+    
+    return {
+      ...product,
+      price: selectedVariant.price || product.price,
+      priceTiers: product.priceTiers, // Garder les paliers du produit de base
+      stock: selectedVariant.stock
+    };
+  }, [product, selectedVariant]);
+
+  // Variables pour l'affichage
+  const currentStock = selectedVariant ? selectedVariant.stock : product.stock;
+  const currentPrice = selectedVariant?.price || product.price;
+  const currentImageUrl = selectedVariant?.imageUrl || product.imageUrl;
 
   // Récupérer les catégories personnalisées depuis localStorage
   const customCategories: CustomCategory[] = React.useMemo(() => {
@@ -58,12 +76,26 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
   const handleAddToCart = (e: React.MouseEvent) => {
     e.stopPropagation();
     const minOrder = product.minOrder || 1;
-    if (quantity >= minOrder && quantity <= product.stock) {
-      addToCart(product, quantity);
+    if (quantity >= minOrder && quantity <= currentStock) {
+      // Si une variante est sélectionnée, l'ajouter au panier avec ses informations
+      if (selectedVariant) {
+        const variantProduct = {
+          ...product,
+          id: selectedVariant.id, // Utiliser l'ID de la variante pour l'unicité
+          name: `${product.name} - ${selectedVariant.name}`,
+          price: selectedVariant.price || product.price,
+          stock: selectedVariant.stock,
+          imageUrl: selectedVariant.imageUrl || product.imageUrl
+        };
+        addToCart(variantProduct, quantity);
+      } else {
+        addToCart(product, quantity);
+      }
       setIsAdded(true);
       // Appeler le callback si fourni
       if (onAddToCart) {
-        onAddToCart(product.name, quantity);
+        const productName = selectedVariant ? `${product.name} - ${selectedVariant.name}` : product.name;
+        onAddToCart(productName, quantity);
       }
       // Réinitialiser l'état après 2 secondes
       setTimeout(() => setIsAdded(false), 2000);
@@ -79,7 +111,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
     >
       <div className="relative">
         <img
-          src={getImageUrl(product.imageUrl)}
+          src={getImageUrl(currentImageUrl)}
           alt={product.name}
           className={`w-full h-48 object-cover group-hover:scale-105 transition-transform duration-300 ${
             isOutOfStock ? 'grayscale-[0.5]' : ''
@@ -130,6 +162,44 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
           {product.description}
         </p>
 
+        {/* Variants selection */}
+        {product.hasVariants && product.variants && product.variants.length > 0 && (
+          <div className="mb-3">
+            <div className="text-xs font-medium text-gray-700 mb-2">Variantes disponibles:</div>
+            <div className="flex flex-wrap gap-2">
+              {product.variants.map((variant) => (
+                <button
+                  key={variant.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedVariant(selectedVariant?.id === variant.id ? null : variant);
+                  }}
+                  className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                    selectedVariant?.id === variant.id
+                      ? 'bg-primary-600 text-white'
+                      : variant.stock > 0
+                        ? 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                        : 'bg-red-100 text-red-600 cursor-not-allowed'
+                  }`}
+                  disabled={variant.stock === 0}
+                >
+                  {variant.name} {variant.stock === 0 && '(Rupture)'}
+                </button>
+              ))}
+            </div>
+            {selectedVariant && (
+              <div className="mt-2 text-xs text-gray-600">
+                Sélectionnée: {selectedVariant.name}
+                {selectedVariant.attributes && Object.keys(selectedVariant.attributes).length > 0 && (
+                  <span className="ml-1">
+                    ({Object.entries(selectedVariant.attributes).map(([key, value]) => `${key}: ${value}`).join(', ')})
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Product info section */}
         <div className="mb-3 space-y-1">
           {/* Category hierarchy - responsive layout */}
@@ -154,11 +224,11 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
                 {/* Prix avec paliers */}
                 <div className="flex items-center gap-2">
                   <span className="text-xl font-bold text-primary-600">
-                    {calculateTierPrice(product, quantity).toFixed(2)} CAD
+                    {calculateTierPrice(productForPricing, quantity).toFixed(2)} CAD
                   </span>
                   {/* Afficher l'économie si applicable */}
                   {(() => {
-                    const savings = calculateSavings(product, quantity);
+                    const savings = calculateSavings(productForPricing, quantity);
                     if (savings.amount > 0) {
                       return (
                         <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full flex items-center gap-1">
@@ -173,8 +243,8 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
                 
                 {/* Prix de base barré si différent */}
                 {(() => {
-                  const tierPrice = calculateTierPrice(product, quantity);
-                  const basePrice = product.price || 0;
+                  const tierPrice = calculateTierPrice(productForPricing, quantity);
+                  const basePrice = currentPrice || 0;
                   if (tierPrice < basePrice) {
                     return (
                       <div className="text-sm text-gray-500 line-through">
@@ -187,7 +257,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
                 
                 {/* Indication du prochain palier */}
                 {(() => {
-                  const nextTier = getNextTier(product, quantity);
+                  const nextTier = getNextTier(productForPricing, quantity);
                   if (nextTier) {
                     const qtyNeeded = nextTier.minQuantity - quantity;
                     return (
@@ -206,7 +276,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
             )}
           </div>
           <div className="text-right">
-            <span className="text-sm text-gray-500">Stock: {product.stock}</span>
+            <span className="text-sm text-gray-500">Stock: {currentStock}</span>
             <div className="text-xs text-gray-400">MOQ: {product.minOrder || 1}</div>
           </div>
         </div>
@@ -216,7 +286,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
             <input
               type="number"
               min={product.minOrder || 1}
-              max={product.stock}
+              max={currentStock}
               value={quantity}
               onChange={(e) => {
                 const minOrder = product.minOrder || 1;
@@ -227,7 +297,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onViewDetails, onAdd
             />
             <button
               onClick={handleAddToCart}
-              disabled={quantity < (product.minOrder || 1) || quantity > product.stock}
+              disabled={quantity < (product.minOrder || 1) || quantity > currentStock}
               className={`flex-1 px-4 py-2 rounded flex items-center justify-center transition-all duration-300 ${
                 isAdded 
                   ? 'bg-green-600 text-white' 

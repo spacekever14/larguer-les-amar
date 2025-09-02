@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { Grid, List, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Product } from '../types';
 import { useProducts } from '../hooks/useProducts';
@@ -19,12 +20,22 @@ type CatalogProduct = Product & { category?: string };
 
 const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, searchQuery }) => {
   const { products: apiProducts, loading, error } = useProducts();
+  // Ajout : état pour afficher l’alerte de reconnexion
+  const [showSessionAlert, setShowSessionAlert] = useState(false);
+  // Détecter si on utilise les données mock (session expirée ou API inaccessible)
+  useEffect(() => {
+    // Heuristique : si le premier produit est le logo ou un nom connu, on suppose mock
+    if (apiProducts && apiProducts.length > 0) {
+      const isMock = apiProducts[0].name === 'Poisson Tropical Barbus' || apiProducts[0].imageUrl === '/images/larguer-les-amar-logo.png';
+      setShowSessionAlert(isMock);
+    }
+  }, [apiProducts]);
   const { notifications, showNotification, removeNotification } = useNotification();
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | 'all'>('all');
   const [selectedSubcategory, setSelectedSubcategory] = useState<string | 'all'>('all');
-  const [sortBy, setSortBy] = useState<'name' | 'price' | 'stock'>('name');
+  const [sortBy, setSortBy] = useState<'category' | 'name' | 'price' | 'stock'>('category');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   // Effet pour mettre à jour le terme de recherche quand searchQuery change
@@ -79,6 +90,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
       fishSize: apiProduct.fishSize,
       images: (apiProduct as any).images || [],
       tags: (apiProduct as any).tags || [],
+      hasVariants: apiProduct.hasVariants,
+      variants: apiProduct.variants,
       status: 'active'
     } as CatalogProduct));
   }, [apiProducts]);  // Récupérer les catégories personnalisées depuis localStorage
@@ -197,6 +210,13 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
       
       // Si les deux ont du stock ou sont tous les deux en rupture, appliquer le tri normal
       switch (sortBy) {
+        case 'category':
+          // Prefer customCategoryId (internal categories), fallback to legacy category or empty string
+          const aCat = (a.customCategoryId || a.category || '').toString();
+          const bCat = (b.customCategoryId || b.category || '').toString();
+          if (aCat !== bCat) return aCat.localeCompare(bCat);
+          // If same category, fall through to name compare
+          return a.name.localeCompare(b.name);
         case 'price':
           return (a.price || 0) - (b.price || 0);
         case 'stock':
@@ -271,6 +291,22 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary-50 to-primary-100">
+      {showSessionAlert && (
+        <div className="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-800 p-4 mb-6 max-w-2xl mx-auto mt-6 rounded shadow">
+          <div className="flex items-center">
+            <AlertTriangle className="h-6 w-6 mr-2 text-yellow-600" />
+            <span>
+              Votre session a expiré ou vous n’êtes plus connecté. <b>Veuillez vous reconnecter</b> pour accéder à toutes les fonctionnalités du catalogue.
+            </span>
+          </div>
+        </div>
+      )}
+      {/* Debug banner: montre les comptes pour aider à diagnostiquer l'affichage */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="text-sm text-gray-600 mb-4">
+          Produits récupérés: <strong>{apiProducts.length}</strong> • Produits après filtres: <strong>{filteredProducts.length}</strong> • Affichés sur cette page: <strong>{currentProducts.length}</strong>
+        </div>
+      </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Header */}
         <div className="mb-8">
@@ -384,6 +420,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
                 onChange={(e) => setSortBy(e.target.value as 'name' | 'price' | 'stock')}
                 className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400"
               >
+                <option value="category">Trier par catégorie</option>
                 <option value="name">Trier par nom</option>
                 <option value="price">Trier par prix</option>
                 <option value="stock">Trier par stock</option>

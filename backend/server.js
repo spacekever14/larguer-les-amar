@@ -170,10 +170,10 @@ db.serialize(() => {
   db.run(`ALTER TABLE products ADD COLUMN margin REAL`, () => {});
   db.run(`ALTER TABLE products ADD COLUMN featured INTEGER`, () => {});
   db.run(`ALTER TABLE products ADD COLUMN tags TEXT`, () => {});
-  db.run(`ALTER TABLE products ADD COLUMN slug TEXT`, () => {});
+  db.run(`ALTER TABLE products ADD COLUMN slug TEXT`, () => {});  
   db.run(`ALTER TABLE products ADD COLUMN priceTiers TEXT`, () => {}); // Stockage JSON des paliers de prix
-
-  // Table des commandes
+  db.run(`ALTER TABLE products ADD COLUMN hasVariants INTEGER DEFAULT 0`, () => {}); // Indicateur si le produit a des variantes
+  db.run(`ALTER TABLE products ADD COLUMN variants TEXT`, () => {}); // Stockage JSON des variantes (optionnel, pour compatibilité)  // Table des commandes
   db.run(`
     CREATE TABLE IF NOT EXISTS orders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -328,6 +328,22 @@ db.serialize(() => {
       active BOOLEAN DEFAULT 1,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // Table des variantes de produits
+  db.run(`
+    CREATE TABLE IF NOT EXISTS product_variants (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      productId INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      sku TEXT,
+      price REAL,
+      stock INTEGER NOT NULL DEFAULT 0,
+      attributes TEXT NOT NULL, -- JSON string des attributs (couleur, taille, etc.)
+      imageUrl TEXT,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (productId) REFERENCES products (id) ON DELETE CASCADE
     )
   `);
 
@@ -591,48 +607,121 @@ app.put('/api/profile', authenticateToken, (req, res) => {
 });
 
 // Routes des produits
-app.get('/api/products', authenticateToken, (req, res) => {
-  db.all('SELECT * FROM products ORDER BY category, name', (err, products) => {
+// GET /api/products is public for catalog loading
+app.get('/api/products', (req, res) => {
+  const { category } = req.query;
+
+  // Construire la requête SQL avec filtrage optionnel par catégorie
+  let sql = 'SELECT * FROM products';
+  let params = [];
+
+  if (category) {
+    sql += ' WHERE category = ?';
+    params.push(category);
+  }
+
+  sql += ' ORDER BY category, name';
+
+  db.all(sql, params, (err, products) => {
     if (err) {
       return res.status(500).json({ error: 'Erreur lors de la récupération des produits' });
     }
-    // Parser le champ images JSON si présent
+
+    // Parser les champs JSON et gérer les variantes
     const parsed = products.map(p => {
       const clone = { ...p };
       clone.images = p.images ? (() => { try { return JSON.parse(p.images); } catch { return []; } })() : [];
+      clone.image = clone.images.length > 0 ? clone.images[0] : null; // Première image pour compatibilité
       clone.tags = p.tags ? (() => { try { return JSON.parse(p.tags); } catch { return []; } })() : [];
       clone.priceTiers = p.priceTiers ? (() => { try { return JSON.parse(p.priceTiers); } catch { return []; } })() : [];
       clone.featured = !!p.featured;
-      
+      clone.hasVariants = !!p.hasVariants;
+      clone.variants = []; // Sera rempli si le produit a des variantes
+
       return clone;
     });
-    res.json(parsed);
+
+    // Pour les produits qui ont des variantes, récupérer leurs variantes
+    const productsWithVariants = parsed.filter(p => p.hasVariants);
+    if (productsWithVariants.length > 0) {
+      let processed = 0;
+      const total = productsWithVariants.length;
+
+      productsWithVariants.forEach(product => {
+        db.all('SELECT * FROM product_variants WHERE productId = ?', [product.id], (variantErr, variants) => {
+          if (!variantErr && variants) {
+            // Parser les attributs JSON des variantes
+            product.variants = variants.map(variant => ({
+              ...variant,
+              attributes: variant.attributes ? JSON.parse(variant.attributes) : {}
+            }));
+          }
+
+          processed++;
+          if (processed === total) {
+            // Toutes les variantes récupérées, retourner la réponse
+            res.json(parsed);
+          }
+        });
+      });
+    } else {
+      // Aucun produit avec variantes, retourner directement
+      res.json(parsed);
+    }
   });
 });
 
 app.get('/api/products/:id', authenticateToken, (req, res) => {
-  db.get('SELECT * FROM products WHERE id = ?', [req.params.id], (err, product) => {
+  returnProductWithVariants(res, req.params.id);
+});
+
+// Fonction utilitaire pour retourner un produit avec ses variantes
+function returnProductWithVariants(res, productId) {
+  // Récupérer le produit
+  db.get('SELECT * FROM products WHERE id = ?', [productId], (err, product) => {
     if (err) {
       return res.status(500).json({ error: 'Erreur serveur' });
     }
+    
     if (!product) {
       return res.status(404).json({ error: 'Produit non trouvé' });
     }
+    
+    // Parser les champs JSON
     if (product.images) {
       try { product.images = JSON.parse(product.images); } catch { product.images = []; }
-    } else {
-      product.images = [];
-    }
-    if (product.tags) {
-      try { product.tags = JSON.parse(product.tags); } catch { product.tags = []; }
+    } else { product.images = []; }
+    if (product.tags) { 
+      try { product.tags = JSON.parse(product.tags); } catch { product.tags = []; } 
     } else { product.tags = []; }
     if (product.priceTiers) {
       try { product.priceTiers = JSON.parse(product.priceTiers); } catch { product.priceTiers = []; }
     } else { product.priceTiers = []; }
+    
     product.featured = !!product.featured;
-    res.json(product);
+    product.hasVariants = !!product.hasVariants;
+    
+    // Récupérer les variantes si le produit en a
+    if (product.hasVariants) {
+      db.all('SELECT * FROM product_variants WHERE productId = ?', [productId], (variantErr, variants) => {
+        if (variantErr) {
+          console.error('Erreur lors de la récupération des variantes:', variantErr);
+          product.variants = [];
+        } else {
+          // Parser les attributs JSON des variantes
+          product.variants = variants.map(variant => ({
+            ...variant,
+            attributes: variant.attributes ? JSON.parse(variant.attributes) : {}
+          }));
+        }
+        res.status(201).json(product);
+      });
+    } else {
+      product.variants = [];
+      res.status(201).json(product);
+    }
   });
-});
+}
 
 // Créer un nouveau produit (admin seulement)
 app.post('/api/products', authenticateToken, (req, res) => {
@@ -660,7 +749,9 @@ app.post('/api/products', authenticateToken, (req, res) => {
     supplierPrice,
     featured,
     tags,
-    slug
+    slug,
+    hasVariants,
+    variants
   } = req.body;
 
   const DEFAULT_LOGO = '/images/larguer-les-amar-logo.png';
@@ -675,8 +766,8 @@ app.post('/api/products', authenticateToken, (req, res) => {
   const safeSlug = slug || name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   
   db.run(`
-    INSERT INTO products (name, description, price, wholesalePrice, category, customCategoryId, subcategory, fishSize, imageUrl, images, lowStockThreshold, status, sku, supplier, supplierPrice, margin, featured, tags, slug, stock, minOrder)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO products (name, description, price, wholesalePrice, category, customCategoryId, subcategory, fishSize, imageUrl, images, lowStockThreshold, status, sku, supplier, supplierPrice, margin, featured, tags, slug, stock, minOrder, hasVariants)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `, [
     name, 
     description, 
@@ -698,25 +789,49 @@ app.post('/api/products', authenticateToken, (req, res) => {
     Array.isArray(tags) ? JSON.stringify(tags) : JSON.stringify([]),
     safeSlug,
   stock, 
-  bodyLowStockThreshold || 1
+  bodyLowStockThreshold || 1,
+  hasVariants ? 1 : 0
   ], function(err) {
     if (err) {
       console.error('Erreur lors de la création du produit:', err);
       return res.status(500).json({ error: 'Erreur lors de la création du produit' });
     }
     
-    // Retourner le produit créé
-    db.get('SELECT * FROM products WHERE id = ?', [this.lastID], (err, product) => {
-      if (err) {
-        return res.status(500).json({ error: 'Erreur serveur' });
-      }
-      if (product.images) {
-        try { product.images = JSON.parse(product.images); } catch { product.images = []; }
-      } else { product.images = []; }
-      if (product.tags) { try { product.tags = JSON.parse(product.tags); } catch { product.tags = []; } } else { product.tags = []; }
-      product.featured = !!product.featured;
-      res.status(201).json(product);
-    });
+    const newProductId = this.lastID;
+    
+    // Si le produit a des variantes, les créer
+    if (hasVariants && Array.isArray(variants) && variants.length > 0) {
+      let variantsCreated = 0;
+      const totalVariants = variants.length;
+      
+      variants.forEach((variant, index) => {
+        db.run(`
+          INSERT INTO product_variants (productId, name, sku, price, stock, attributes, imageUrl)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `, [
+          newProductId,
+          variant.name,
+          variant.sku || null,
+          variant.price || null,
+          variant.stock || 0,
+          JSON.stringify(variant.attributes || {}),
+          variant.imageUrl || null
+        ], function(variantErr) {
+          if (variantErr) {
+            console.error('Erreur lors de la création de la variante:', variantErr);
+          }
+          
+          variantsCreated++;
+          if (variantsCreated === totalVariants) {
+            // Toutes les variantes créées, retourner le produit
+            returnProductWithVariants(res, newProductId);
+          }
+        });
+      });
+    } else {
+      // Pas de variantes, retourner le produit directement
+      returnProductWithVariants(res, newProductId);
+    }
   });
 });
 
@@ -805,6 +920,10 @@ app.put('/api/products/:id', authenticateToken, (req, res) => {
     console.log('💾 Sauvegarde priceTiers en base:', priceTiersJson);
     values.push(priceTiersJson); 
   }
+  if (updates.hasVariants !== undefined) { 
+    fields.push('hasVariants = ?'); 
+    values.push(updates.hasVariants ? 1 : 0); 
+  }
   
   if (fields.length === 0) {
     return res.status(400).json({ error: 'Aucune donnée à modifier' });
@@ -821,24 +940,52 @@ app.put('/api/products/:id', authenticateToken, (req, res) => {
       return res.status(404).json({ error: 'Produit non trouvé' });
     }
     
-    // Retourner le produit modifié
-    db.get('SELECT * FROM products WHERE id = ?', [productId], (err, product) => {
-      if (err) {
-        return res.status(500).json({ error: 'Erreur serveur' });
-      }
-      if (product.images) {
-        try { product.images = JSON.parse(product.images); } catch { product.images = []; }
-      } else { product.images = []; }
-      if (!product.imageUrl || product.imageUrl.trim() === '') {
-        product.imageUrl = DEFAULT_LOGO;
-      }
-      if (!product.images.length) {
-        product.images = [product.imageUrl];
-      }
-      if (product.tags) { try { product.tags = JSON.parse(product.tags); } catch { product.tags = []; } } else { product.tags = []; }
-      product.featured = !!product.featured;
-      res.json(product);
-    });
+    // Gérer les variantes si nécessaire
+    if (updates.hasVariants && Array.isArray(updates.variants)) {
+      // Supprimer les anciennes variantes
+      db.run('DELETE FROM product_variants WHERE productId = ?', [productId], function(deleteErr) {
+        if (deleteErr) {
+          console.error('Erreur lors de la suppression des anciennes variantes:', deleteErr);
+        }
+        
+        // Créer les nouvelles variantes
+        if (updates.variants.length > 0) {
+          let variantsCreated = 0;
+          const totalVariants = updates.variants.length;
+          
+          updates.variants.forEach((variant) => {
+            db.run(`
+              INSERT INTO product_variants (productId, name, sku, price, stock, attributes, imageUrl)
+              VALUES (?, ?, ?, ?, ?, ?, ?)
+            `, [
+              productId,
+              variant.name,
+              variant.sku || null,
+              variant.price || null,
+              variant.stock || 0,
+              JSON.stringify(variant.attributes || {}),
+              variant.imageUrl || null
+            ], function(variantErr) {
+              if (variantErr) {
+                console.error('Erreur lors de la création de la variante:', variantErr);
+              }
+              
+              variantsCreated++;
+              if (variantsCreated === totalVariants) {
+                // Toutes les variantes mises à jour, retourner le produit
+                returnProductWithVariants(res, productId);
+              }
+            });
+          });
+        } else {
+          // Pas de nouvelles variantes
+          returnProductWithVariants(res, productId);
+        }
+      });
+    } else {
+      // Pas de changement de variantes, retourner le produit directement
+      returnProductWithVariants(res, productId);
+    }
   });
 });
 
@@ -1671,7 +1818,9 @@ app.get('/api/certificates-test', (req, res) => {
 });
 
 // Routes pour les statistiques de visite
-app.use('/api/visit-stats', authenticateToken, visitStatsRoutes);
+// Make visit-stats public so frontend tracking can POST /api/visit-stats/track without authentication.
+// This is intentional for local/dev use. Re-enable `authenticateToken` in production if needed.
+app.use('/api/visit-stats', visitStatsRoutes);
 
 // Routes pour les rapports et analyses
 app.use('/api/reports', authenticateToken, reportsRoutes);

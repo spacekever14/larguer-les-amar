@@ -9,6 +9,7 @@ import ImportExport from './ImportExport';
 import CategoryManager from './CategoryManager';
 import ImageUploader from './ImageUploader';
 import PriceTierManager from './PriceTierManager';
+import VariantManager from './VariantManager';
 import { getImageUrl, getImageFallback } from '../utils/imageUtils';
 
 interface ProductManagementProps {
@@ -102,7 +103,10 @@ const ProductManagement: React.FC<ProductManagementProps> = ({ products, onProdu
   const [showFilters, setShowFilters] = useState(false);
   const [sortBy, setSortBy] = useState<string>('name');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(() => {
+    const saved = localStorage.getItem('productManagement_currentPage');
+    return saved ? parseInt(saved, 10) : 1;
+  });
   const [showImportExport, setShowImportExport] = useState(false);
   
   // Nouveaux états pour la gestion des catégories et images
@@ -134,12 +138,27 @@ const ProductManagement: React.FC<ProductManagementProps> = ({ products, onProdu
     featured: false,
     metaTitle: '',
     metaDescription: '',
-    notes: ''
+    notes: '',
+    hasVariants: false,
+    variants: []
   });
 
   useEffect(() => {
     applyFilters();
   }, [products, filters, searchTerm, sortBy, sortOrder]);
+
+  // Sauvegarder la page actuelle dans le localStorage
+  useEffect(() => {
+    localStorage.setItem('productManagement_currentPage', currentPage.toString());
+  }, [currentPage]);
+
+  // Ajuster la page actuelle si elle dépasse le nombre total de pages
+  useEffect(() => {
+    const totalPages = Math.ceil(filteredProducts.length / itemsPerPage);
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages);
+    }
+  }, [filteredProducts.length, currentPage, itemsPerPage]);
 
   // Gestionnaire d'événement pour ouvrir l'uploader d'images
   useEffect(() => {
@@ -356,7 +375,9 @@ const ProductManagement: React.FC<ProductManagementProps> = ({ products, onProdu
       featured: false,
       metaTitle: '',
       metaDescription: '',
-      notes: ''
+      notes: '',
+      hasVariants: false,
+      variants: []
     });
   };
 
@@ -801,6 +822,11 @@ const ProductManagement: React.FC<ProductManagementProps> = ({ products, onProdu
                         {product.featured && (
                           <Star className="h-4 w-4 text-yellow-400 ml-2" />
                         )}
+                        {product.hasVariants && (
+                          <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-800">
+                            Variantes
+                          </span>
+                        )}
                       </div>
                       <div className="text-sm text-gray-500">
                         {getCategoryDisplayName(product)}
@@ -826,13 +852,20 @@ const ProductManagement: React.FC<ProductManagementProps> = ({ products, onProdu
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
                   <div className="flex items-center">
-                    <div className="text-sm text-gray-900">{product.stock}</div>
-                    {product.stock <= (product.lowStockThreshold || 10) && (
+                    <div className="text-sm text-gray-900">
+                      {product.hasVariants && product.variants 
+                        ? product.variants.reduce((total, variant) => total + variant.stock, 0)
+                        : product.stock
+                      }
+                    </div>
+                    {((product.hasVariants && product.variants 
+                      ? product.variants.reduce((total, variant) => total + variant.stock, 0)
+                      : product.stock) <= (product.lowStockThreshold || 10)) && (
                       <AlertTriangle className="h-4 w-4 text-yellow-500 ml-2" />
                     )}
                   </div>
                   <div className="text-xs text-gray-500">
-                    Seuil: {product.lowStockThreshold || 10}
+                    {product.hasVariants ? 'Stock total variantes' : `Seuil: ${product.lowStockThreshold || 10}`}
                   </div>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
@@ -1056,6 +1089,7 @@ const ProductModal: React.FC<ProductModalProps> = ({
               {[
                 { id: 'basic', label: 'Informations de base' },
                 { id: 'pricing', label: 'Prix et Stock' },
+                { id: 'variants', label: 'Variantes' },
                 { id: 'seo', label: 'SEO et Marketing' },
                 { id: 'advanced', label: 'Avancé' }
               ].map((tab) => (
@@ -1461,6 +1495,45 @@ const ProductModal: React.FC<ProductModalProps> = ({
                     errors={errors}
                   />
                 </div>
+              </div>
+            )}
+
+            {/* Variants Tab */}
+            {activeTab === 'variants' && (
+              <div className="space-y-6">
+                <div className="flex items-center space-x-4">
+                  <label className="flex items-center">
+                    <input
+                      type="checkbox"
+                      checked={formData.hasVariants || false}
+                      onChange={(e) => {
+                        const hasVariants = e.target.checked;
+                        updateField('hasVariants', hasVariants);
+                        if (!hasVariants) {
+                          updateField('variants', []);
+                        }
+                      }}
+                      className="mr-2"
+                    />
+                    <span className="text-sm font-medium text-gray-700">
+                      Ce produit a des variantes
+                    </span>
+                  </label>
+                </div>
+
+                {formData.hasVariants && (
+                  <VariantManager
+                    variants={formData.variants || []}
+                    onVariantsChange={(variants) => updateField('variants', variants)}
+                  />
+                )}
+
+                {!formData.hasVariants && (
+                  <div className="text-center py-8 text-gray-500">
+                    <p>Ce produit n'a pas de variantes.</p>
+                    <p className="text-sm">Cochez la case ci-dessus pour activer les variantes.</p>
+                  </div>
+                )}
               </div>
             )}
 
