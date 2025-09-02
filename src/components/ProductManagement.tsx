@@ -462,8 +462,12 @@ const ProductManagement: React.FC<ProductManagementProps> = ({ products, onProdu
 
   const handleCategoriesChange = (categories: CustomCategory[]) => {
     setCustomCategories(categories);
-    // Ici vous pourriez sauvegarder dans le localStorage ou l'API
+    // Sauvegarder dans localStorage
     localStorage.setItem('customCategories', JSON.stringify(categories));
+    // Notifier les autres composants du changement
+    window.dispatchEvent(new CustomEvent('customCategoriesChanged', { 
+      detail: categories 
+    }));
   };
 
   // Charger les catégories personnalisées au démarrage

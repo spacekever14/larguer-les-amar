@@ -58,8 +58,14 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
       }
     };
 
+    const handleCustomCategoriesChanged = (e: CustomEvent) => {
+      setCustomCategories(e.detail);
+    };
+
     // Écouter les changements de localStorage
     window.addEventListener('storage', handleStorageChange);
+    // Écouter les événements personnalisés de changement de catégories
+    window.addEventListener('customCategoriesChanged', handleCustomCategoriesChanged as EventListener);
 
     // Aussi vérifier périodiquement les changements (pour les changements dans le même onglet)
     const checkCategories = () => {
@@ -77,6 +83,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
 
     return () => {
       window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('customCategoriesChanged', handleCustomCategoriesChanged as EventListener);
       clearInterval(interval);
     };
   }, [customCategories]);
