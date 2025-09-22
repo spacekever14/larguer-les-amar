@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Vérification localStorage</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .category { border: 1px solid #ccc; padding: 10px; margin: 10px 0; border-radius: 5px; }
+        .create-btn { background: #007bff; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; margin: 10px 0; }
+        .create-btn:hover { background: #0056b3; }
+    </style>
+</head>
+<body>
+    <h1>Vérification des catégories dans localStorage</h1>
+    <div id="output"></div>
+    <button id="createTestCategories" class="create-btn">Créer des catégories de test</button>
+    <button id="clearCategories" class="create-btn" style="background: #dc3545;">Effacer toutes les catégories</button>
+
+    <script>
+        const output = document.getElementById('output');
+
+        function checkLocalStorage() {
+            try {
+                const categories = localStorage.getItem('customCategories');
+                if (categories) {
+                    const parsed = JSON.parse(categories);
+                    output.innerHTML = `
+                        <h2>Catégories trouvées: ${parsed.length}</h2>
+                        ${parsed.map(cat => `
+                            <div class="category">
+                                <strong>${cat.name}</strong> (ID: ${cat.id})<br>
+                                Description: ${cat.description || 'N/A'}<br>
+                                Icône: ${cat.icon || 'N/A'}<br>
+                                Couleur: <span style="color: ${cat.color}">${cat.color}</span><br>
+                                Créé: ${new Date(cat.createdAt).toLocaleString()}
+                            </div>
+                        `).join('')}
+                    `;
+                } else {
+                    output.innerHTML = '<p style="color: red;">Aucune catégorie dans localStorage</p>';
+                }
+            } catch (e) {
+                output.innerHTML = `<p style="color: red;">Erreur: ${e.message}</p>`;
+            }
+        }
+
+        function createTestCategories() {
+            const testCategories = [
+                {
+                    id: 'cat_test_1',
+                    name: 'Poissons Tropicaux',
+                    description: 'Poissons d\'eau douce tropicaux',
+                    icon: '🐠',
+                    color: '#3498db',
+                    parentId: undefined,
+                    createdAt: new Date().toISOString()
+                },
+                {
+                    id: 'cat_test_2',
+                    name: 'Accessoires',
+                    description: 'Accessoires pour aquarium',
+                    icon: '🔧',
+                    color: '#e74c3c',
+                    parentId: undefined,
+                    createdAt: new Date().toISOString()
+                },
+                {
+                    id: 'cat_test_3',
+                    name: 'Nourriture',
+                    description: 'Aliments pour poissons',
+                    icon: '🍽️',
+                    color: '#27ae60',
+                    parentId: undefined,
+                    createdAt: new Date().toISOString()
+                }
+            ];
+
+            localStorage.setItem('customCategories', JSON.stringify(testCategories));
+
+            // Déclencher l'événement de changement
+            window.dispatchEvent(new CustomEvent('customCategoriesChanged', {
+                detail: testCategories
+            }));
+
+            alert('Catégories de test créées !');
+            checkLocalStorage();
+        }
+
+        function clearCategories() {
+            localStorage.removeItem('customCategories');
+            window.dispatchEvent(new CustomEvent('customCategoriesChanged', {
+                detail: []
+            }));
+            alert('Catégories effacées !');
+            checkLocalStorage();
+        }
+
+        // Vérifier immédiatement
+        checkLocalStorage();
+
+        // Écouter les changements
+        window.addEventListener('storage', function(e) {
+            if (e.key === 'customCategories') {
+                checkLocalStorage();
+            }
+        });
+
+        // Boutons
+        document.getElementById('createTestCategories').addEventListener('click', createTestCategories);
+        document.getElementById('clearCategories').addEventListener('click', clearCategories);
+    </script>
+</body>
+</html>

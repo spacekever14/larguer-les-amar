@@ -169,8 +169,6 @@ const CheckoutPage: React.FC<CheckoutPageProps> = ({ onNavigate }) => {
 
   const handleStripePayment = async () => {
     try {
-      console.log('🔄 Traitement du paiement Stripe RÉEL...');
-      console.log('� Montant:', totalPrice, 'CAD');
       
       // 1. Traitement complet du paiement côté backend (plus sécurisé)
       const response = await fetch('http://localhost:3001/api/process-payment', {
@@ -212,7 +210,6 @@ const CheckoutPage: React.FC<CheckoutPageProps> = ({ onNavigate }) => {
       }
 
       const data = await response.json();
-      console.log('✅ Paiement traité avec succès:', data);
 
       alert(`💳 PAIEMENT RÉEL TRAITÉ AVEC SUCCÈS !
 

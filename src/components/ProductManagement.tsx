@@ -465,18 +465,195 @@ const ProductManagement: React.FC<ProductManagementProps> = ({ products, onProdu
     // Sauvegarder dans localStorage
     localStorage.setItem('customCategories', JSON.stringify(categories));
     // Notifier les autres composants du changement
-    window.dispatchEvent(new CustomEvent('customCategoriesChanged', { 
-      detail: categories 
+    window.dispatchEvent(new CustomEvent('customCategoriesChanged', {
+      detail: categories
     }));
+    // Forcer le rafraîchissement des produits pour mettre à jour les catégories
+    onProductsChange();
   };
 
   // Charger les catégories personnalisées au démarrage
   useEffect(() => {
-    const saved = localStorage.getItem('customCategories');
-    if (saved) {
-      setCustomCategories(JSON.parse(saved));
+    const loadCategories = () => {
+      const saved = localStorage.getItem('customCategories');
+      if (saved) {
+        try {
+          const loadedCategories = JSON.parse(saved);
+          setCustomCategories(loadedCategories);
+
+          // Migrer les produits existants vers les catégories personnalisées
+          if (loadedCategories.length > 0 && products.length > 0) {
+            migrateProductsToCategories();
+          }
+        } catch (error) {
+          console.error('Erreur lors du chargement des catégories:', error);
+          // En cas d'erreur, créer une catégorie par défaut
+          const defaultCategories = [{
+            id: 'cat_default',
+            name: 'Produits Divers',
+            description: 'Catégorie par défaut',
+            icon: '📦',
+            color: '#95a5a6',
+            parentId: undefined,
+            createdAt: new Date().toISOString()
+          }];
+          setCustomCategories(defaultCategories);
+          localStorage.setItem('customCategories', JSON.stringify(defaultCategories));
+        }
+      } else {
+        // Vérifier s'il y a des produits avec des customCategoryId dans la base de données
+        const existingCategoryIds = new Set<string>();
+        products.forEach(product => {
+          if (product.customCategoryId && product.customCategoryId !== 'cat_default') {
+            existingCategoryIds.add(product.customCategoryId);
+          }
+        });
+
+        if (existingCategoryIds.size > 0) {
+          // Créer des catégories pour les IDs existants
+          const reconstructedCategories = Array.from(existingCategoryIds).map((id, index) => ({
+            id,
+            name: `Catégorie ${index + 1}`,
+            description: `Catégorie reconstruite depuis la base de données`,
+            icon: '📦',
+            color: '#3498db',
+            parentId: undefined,
+            createdAt: new Date().toISOString()
+          }));
+
+          // Ajouter la catégorie par défaut
+          reconstructedCategories.push({
+            id: 'cat_default',
+            name: 'Produits Divers',
+            description: 'Catégorie par défaut',
+            icon: '📦',
+            color: '#95a5a6',
+            parentId: undefined,
+            createdAt: new Date().toISOString()
+          });
+
+          setCustomCategories(reconstructedCategories);
+          localStorage.setItem('customCategories', JSON.stringify(reconstructedCategories));
+        } else {
+          // Créer une catégorie par défaut si aucune n'existe
+          const defaultCategories = [{
+            id: 'cat_default',
+            name: 'Produits Divers',
+            description: 'Catégorie par défaut',
+            icon: '📦',
+            color: '#95a5a6',
+            parentId: undefined,
+            createdAt: new Date().toISOString()
+          }];
+          setCustomCategories(defaultCategories);
+          localStorage.setItem('customCategories', JSON.stringify(defaultCategories));
+        }
+      }
+    };
+
+    // Charger les catégories au démarrage
+    loadCategories();
+
+    // Écouter les changements dans localStorage (pour synchronisation entre onglets)
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'customCategories') {
+        loadCategories();
+      }
+    };
+
+    // Écouter les événements personnalisés de changement de catégories
+    const handleCustomCategoriesChanged = (e: CustomEvent) => {
+      setCustomCategories(e.detail);
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+    window.addEventListener('customCategoriesChanged', handleCustomCategoriesChanged as EventListener);
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('customCategoriesChanged', handleCustomCategoriesChanged as EventListener);
+    };
+  }, []); // Retirer la dépendance à products.length
+
+  // Recharger les catégories quand les produits changent (au cas où de nouveaux customCategoryId apparaissent)
+  useEffect(() => {
+    if (products.length > 0) {
+      const existingCategoryIds = new Set<string>();
+      products.forEach(product => {
+        if (product.customCategoryId) {
+          existingCategoryIds.add(product.customCategoryId);
+        }
+      });
+
+      // Vérifier si nous avons des catégories dans localStorage
+      const saved = localStorage.getItem('customCategories');
+      if (saved) {
+        try {
+          const loadedCategories = JSON.parse(saved);
+          const existingIds = new Set(loadedCategories.map((cat: any) => cat.id));
+
+          // Si nous avons des customCategoryId qui ne correspondent pas à des catégories existantes
+          const missingIds = Array.from(existingCategoryIds).filter(id => !existingIds.has(id));
+
+          if (missingIds.length > 0) {
+            // Ajouter les catégories manquantes
+            const newCategories = missingIds.map((id, index) => ({
+              id,
+              name: `Catégorie ${loadedCategories.length + index + 1}`,
+              description: `Catégorie créée automatiquement`,
+              icon: '📦',
+              color: '#3498db',
+              parentId: undefined,
+              createdAt: new Date().toISOString()
+            }));
+
+            const updatedCategories = [...loadedCategories, ...newCategories];
+            setCustomCategories(updatedCategories);
+            localStorage.setItem('customCategories', JSON.stringify(updatedCategories));
+          }
+        } catch (error) {
+          // Ignorer les erreurs de parsing
+        }
+      }
     }
-  }, []);
+  }, [products]);
+
+  // Migrer les produits quand ils sont chargés et que des catégories existent
+  useEffect(() => {
+    if (products.length > 0 && customCategories.length > 0) {
+      migrateProductsToCategories();
+    }
+  }, [products.length, customCategories.length]);
+
+  const migrateProductsToCategories = async () => {
+    const productsToUpdate: Product[] = [];
+
+    for (const product of products) {
+      if (!product.customCategoryId) {
+        // Assigner tous les produits sans catégorie à la catégorie par défaut
+        const targetCategoryId = 'cat_default';
+
+        // Marquer le produit pour mise à jour
+        productsToUpdate.push({
+          ...product,
+          customCategoryId: targetCategoryId
+        });
+      }
+    }
+
+    // Mettre à jour les produits en lot
+    if (productsToUpdate.length > 0) {
+      try {
+        for (const product of productsToUpdate) {
+          await productsApi.update(product.id, { customCategoryId: product.customCategoryId });
+        }
+        onProductsChange(); // Rafraîchir la liste des produits
+        console.log(`${productsToUpdate.length} produits migrés vers les catégories personnalisées`);
+      } catch (error) {
+        console.error('Erreur lors de la migration des produits:', error);
+      }
+    }
+  };
 
   const getAllCategories = () => {
     // Retourner uniquement les catégories personnalisées principales (sans parent)

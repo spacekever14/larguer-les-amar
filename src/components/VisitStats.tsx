@@ -82,7 +82,6 @@ const VisitStats = () => {
     setLoading(true);
     setTimelineLoading(true);
     try {
-      console.log('🔄 Chargement des statistiques...');
       
       // Charger toutes les données en parallèle
       const [
@@ -102,8 +101,6 @@ const VisitStats = () => {
         visitStatsService.getDeviceStats(selectedPeriod),
         visitStatsService.getTimelineData(selectedPeriod)
       ]);
-
-      console.log('📊 Données reçues:', { statsData, countriesData, referrersData, postsData, timelineResponse });
 
       setStats(statsData);
       setCountries(countriesData);

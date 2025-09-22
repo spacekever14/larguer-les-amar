@@ -2452,6 +2452,403 @@ app.post('/api/email/resend/:id', authenticateToken, (req, res) => {
   });
 });
 
+// ===== EMAIL TEMPLATES ENDPOINTS =====
+
+// GET /api/admin/email-templates - Récupérer tous les templates
+app.get('/api/admin/email-templates', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  // Créer la table si elle n'existe pas
+  db.run(`
+    CREATE TABLE IF NOT EXISTS email_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      content TEXT NOT NULL,
+      active BOOLEAN DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `, (err) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur création table templates' });
+    }
+
+    // Récupérer tous les templates
+    db.all('SELECT * FROM email_templates ORDER BY id', (err, templates) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur récupération templates' });
+      }
+      res.json(templates || []);
+    });
+  });
+});
+
+// POST /api/admin/email-templates - Créer un nouveau template
+app.post('/api/admin/email-templates', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const { name, type, subject, content, active = true } = req.body;
+
+  if (!name || !type || !subject || !content) {
+    return res.status(400).json({ error: 'Champs requis manquants' });
+  }
+
+  // Créer la table si elle n'existe pas
+  db.run(`
+    CREATE TABLE IF NOT EXISTS email_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      content TEXT NOT NULL,
+      active BOOLEAN DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `, (err) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur création table templates' });
+    }
+
+    // Insérer le nouveau template
+    db.run(
+      'INSERT INTO email_templates (name, type, subject, content, active) VALUES (?, ?, ?, ?, ?)',
+      [name, type, subject, content, active],
+      function(err) {
+        if (err) {
+          return res.status(500).json({ error: 'Erreur création template' });
+        }
+
+        // Récupérer le template créé
+        db.get('SELECT * FROM email_templates WHERE id = ?', [this.lastID], (err, template) => {
+          if (err) {
+            return res.status(500).json({ error: 'Erreur récupération template créé' });
+          }
+          res.status(201).json(template);
+        });
+      }
+    );
+  });
+});
+
+// PUT /api/admin/email-templates/:id - Mettre à jour un template
+app.put('/api/admin/email-templates/:id', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const templateId = parseInt(req.params.id);
+  const { name, type, subject, content, active } = req.body;
+
+  if (!name || !type || !subject || !content) {
+    return res.status(400).json({ error: 'Champs requis manquants' });
+  }
+
+  // Créer la table si elle n'existe pas
+  db.run(`
+    CREATE TABLE IF NOT EXISTS email_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      content TEXT NOT NULL,
+      active BOOLEAN DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `, (err) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur création table templates' });
+    }
+
+    // Mettre à jour le template
+    db.run(
+      'UPDATE email_templates SET name = ?, type = ?, subject = ?, content = ?, active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [name, type, subject, content, active, templateId],
+      function(err) {
+        if (err) {
+          return res.status(500).json({ error: 'Erreur mise à jour template' });
+        }
+
+        if (this.changes === 0) {
+          return res.status(404).json({ error: 'Template non trouvé' });
+        }
+
+        // Récupérer le template mis à jour
+        db.get('SELECT * FROM email_templates WHERE id = ?', [templateId], (err, template) => {
+          if (err) {
+            return res.status(500).json({ error: 'Erreur récupération template mis à jour' });
+          }
+          res.json(template);
+        });
+      }
+    );
+  });
+});
+
+// DELETE /api/admin/email-templates/:id - Supprimer un template
+app.delete('/api/admin/email-templates/:id', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const templateId = parseInt(req.params.id);
+
+  // Créer la table si elle n'existe pas
+  db.run(`
+    CREATE TABLE IF NOT EXISTS email_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      content TEXT NOT NULL,
+      active BOOLEAN DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `, (err) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur création table templates' });
+    }
+
+    // Supprimer le template
+    db.run('DELETE FROM email_templates WHERE id = ?', [templateId], function(err) {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur suppression template' });
+      }
+
+      if (this.changes === 0) {
+        return res.status(404).json({ error: 'Template non trouvé' });
+      }
+
+      res.json({ message: 'Template supprimé avec succès' });
+    });
+  });
+});
+
+// ===== EMAIL SCHEDULES ENDPOINTS =====
+
+// GET /api/email/schedules - Récupérer toutes les planifications
+app.get('/api/email/schedules', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  // Créer la table si elle n'existe pas
+  db.run(`
+    CREATE TABLE IF NOT EXISTS email_schedules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      template_id INTEGER NOT NULL,
+      recipient_type TEXT NOT NULL,
+      recipients TEXT,
+      schedule_type TEXT NOT NULL,
+      schedule_time TEXT,
+      active BOOLEAN DEFAULT 1,
+      last_sent DATETIME,
+      next_send DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `, (err) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur création table schedules' });
+    }
+
+    // Récupérer toutes les planifications
+    db.all('SELECT * FROM email_schedules ORDER BY id', (err, schedules) => {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur récupération schedules' });
+      }
+
+      // Parser les recipients JSON
+      const parsedSchedules = (schedules || []).map(schedule => ({
+        ...schedule,
+        recipients: schedule.recipients ? JSON.parse(schedule.recipients) : []
+      }));
+
+      res.json(parsedSchedules);
+    });
+  });
+});
+
+// POST /api/email/schedules - Créer une nouvelle planification
+app.post('/api/email/schedules', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const { name, template_id, recipient_type, recipients = [], schedule_type, schedule_time, active = true } = req.body;
+
+  if (!name || !template_id || !recipient_type || !schedule_type) {
+    return res.status(400).json({ error: 'Champs requis manquants' });
+  }
+
+  // Créer la table si elle n'existe pas
+  db.run(`
+    CREATE TABLE IF NOT EXISTS email_schedules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      template_id INTEGER NOT NULL,
+      recipient_type TEXT NOT NULL,
+      recipients TEXT,
+      schedule_type TEXT NOT NULL,
+      schedule_time TEXT,
+      active BOOLEAN DEFAULT 1,
+      last_sent DATETIME,
+      next_send DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `, (err) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur création table schedules' });
+    }
+
+    // Insérer la nouvelle planification
+    db.run(
+      'INSERT INTO email_schedules (name, template_id, recipient_type, recipients, schedule_type, schedule_time, active) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [name, template_id, recipient_type, JSON.stringify(recipients), schedule_type, schedule_time, active],
+      function(err) {
+        if (err) {
+          return res.status(500).json({ error: 'Erreur création schedule' });
+        }
+
+        // Récupérer la planification créée
+        db.get('SELECT * FROM email_schedules WHERE id = ?', [this.lastID], (err, schedule) => {
+          if (err) {
+            return res.status(500).json({ error: 'Erreur récupération schedule créé' });
+          }
+
+          // Parser les recipients
+          const parsedSchedule = {
+            ...schedule,
+            recipients: schedule.recipients ? JSON.parse(schedule.recipients) : []
+          };
+
+          res.status(201).json(parsedSchedule);
+        });
+      }
+    );
+  });
+});
+
+// PUT /api/email/schedules/:id - Mettre à jour une planification
+app.put('/api/email/schedules/:id', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const scheduleId = parseInt(req.params.id);
+  const { name, template_id, recipient_type, recipients, schedule_type, schedule_time, active, last_sent, next_send } = req.body;
+
+  if (!name || !template_id || !recipient_type || !schedule_type) {
+    return res.status(400).json({ error: 'Champs requis manquants' });
+  }
+
+  // Créer la table si elle n'existe pas
+  db.run(`
+    CREATE TABLE IF NOT EXISTS email_schedules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      template_id INTEGER NOT NULL,
+      recipient_type TEXT NOT NULL,
+      recipients TEXT,
+      schedule_type TEXT NOT NULL,
+      schedule_time TEXT,
+      active BOOLEAN DEFAULT 1,
+      last_sent DATETIME,
+      next_send DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `, (err) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur création table schedules' });
+    }
+
+    // Mettre à jour la planification
+    db.run(
+      'UPDATE email_schedules SET name = ?, template_id = ?, recipient_type = ?, recipients = ?, schedule_type = ?, schedule_time = ?, active = ?, last_sent = ?, next_send = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [name, template_id, recipient_type, JSON.stringify(recipients || []), schedule_type, schedule_time, active, last_sent, next_send, scheduleId],
+      function(err) {
+        if (err) {
+          return res.status(500).json({ error: 'Erreur mise à jour schedule' });
+        }
+
+        if (this.changes === 0) {
+          return res.status(404).json({ error: 'Schedule non trouvé' });
+        }
+
+        // Récupérer la planification mise à jour
+        db.get('SELECT * FROM email_schedules WHERE id = ?', [scheduleId], (err, schedule) => {
+          if (err) {
+            return res.status(500).json({ error: 'Erreur récupération schedule mis à jour' });
+          }
+
+          // Parser les recipients
+          const parsedSchedule = {
+            ...schedule,
+            recipients: schedule.recipients ? JSON.parse(schedule.recipients) : []
+          };
+
+          res.json(parsedSchedule);
+        });
+      }
+    );
+  });
+});
+
+// DELETE /api/email/schedules/:id - Supprimer une planification
+app.delete('/api/email/schedules/:id', authenticateToken, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+
+  const scheduleId = parseInt(req.params.id);
+
+  // Créer la table si elle n'existe pas
+  db.run(`
+    CREATE TABLE IF NOT EXISTS email_schedules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      template_id INTEGER NOT NULL,
+      recipient_type TEXT NOT NULL,
+      recipients TEXT,
+      schedule_type TEXT NOT NULL,
+      schedule_time TEXT,
+      active BOOLEAN DEFAULT 1,
+      last_sent DATETIME,
+      next_send DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `, (err) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur création table schedules' });
+    }
+
+    // Supprimer la planification
+    db.run('DELETE FROM email_schedules WHERE id = ?', [scheduleId], function(err) {
+      if (err) {
+        return res.status(500).json({ error: 'Erreur suppression schedule' });
+      }
+
+      if (this.changes === 0) {
+        return res.status(404).json({ error: 'Schedule non trouvé' });
+      }
+
+      res.json({ message: 'Schedule supprimé avec succès' });
+    });
+  });
+});
+
 // Fonction pour obtenir les préférences par défaut
 function getDefaultPreferences() {
   return {

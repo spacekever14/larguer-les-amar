@@ -151,8 +151,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
     const cats: Array<{ key: string; name: string; icon?: string; color?: string }> = [
       { key: 'all', name: 'Tous les produits' }
     ];
-    
-    // Ajouter les catégories personnalisées principales (pas de parentId)
+
+    // Ajouter uniquement les catégories personnalisées principales (pas de parentId)
     const mainCategories = customCategories.filter((cat: any) => !cat.parentId);
     mainCategories.forEach((cat: any) => {
       cats.push({
@@ -163,30 +163,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
       });
     });
 
-    // Ajouter les catégories legacy depuis les produits (pour compatibilité)
-    const legacyCategories = new Set<string>();
-    products.forEach(product => {
-      if (product.category && product.category !== 'Poissons' && !cats.find(c => c.key === product.category)) {
-        legacyCategories.add(product.category);
-      }
-    });
-    legacyCategories.forEach(cat => {
-      cats.push({
-        key: cat,
-        name: cat
-      });
-    });
-
-    // Toujours ajouter Poissons si pas déjà présent
-    if (!cats.find(c => c.key === 'Poissons')) {
-      cats.push({
-        key: 'Poissons',
-        name: 'Poissons'
-      });
-    }
-
     return cats;
-  }, [customCategories, products]);
+  }, [customCategories]);
 
   // Obtenir les sous-catégories de la catégorie sélectionnée
   const subcategories = useMemo(() => {
@@ -198,7 +176,6 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
     
     // Chercher les sous-catégories (qui ont le parentId égal à selectedCategory)
     const subs = customCategories.filter((cat: any) => cat.parentId === selectedCategory);
-    console.log('Sous-catégories trouvées pour', selectedCategory, ':', subs);
     
     subs.forEach((sub: any) => {
       subcats.push({
@@ -222,7 +199,6 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
       });
     }
 
-    console.log('Sous-catégories finales:', subcats);
     return subcats.length > 1 ? subcats : []; // Retourner vide s'il n'y a que "Toutes les sous-catégories"
   }, [customCategories, selectedCategory]);
 
@@ -241,13 +217,6 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
       
       // Filtrage par sous-catégorie
       if (selectedSubcategory !== 'all') {
-        // Debug: afficher les informations de filtrage
-        console.log('Filtrage sous-catégorie:', {
-          selectedSubcategory,
-          productSubcategory: product.subcategory,
-          productName: product.name,
-          subcategories: subcategories.map(s => ({ key: s.key, name: s.name }))
-        });
         
         // Trouver la sous-catégorie sélectionnée pour obtenir son nom
         const selectedSubcat = subcategories.find(sub => sub.key === selectedSubcategory);
@@ -444,11 +413,15 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ onNavigate: _onNavigate, sear
                   onChange={(e) => setSelectedCategory(e.target.value as string | 'all')}
                   className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400 appearance-none pr-10 min-w-[200px]"
                 >
-                  {categories.map(cat => (
-                    <option key={cat.key} value={cat.key}>
-                      {cat.icon ? `${cat.icon} ${cat.name}` : cat.name}
-                    </option>
-                  ))}
+                  {categories && categories.length > 0 ? (
+                    categories.map(cat => (
+                      <option key={cat.key} value={cat.key}>
+                        {cat.icon ? `${cat.icon} ${cat.name}` : cat.name}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="all">Chargement des catégories...</option>
+                  )}
                 </select>
                 <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
                   <svg className="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">

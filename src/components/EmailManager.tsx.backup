@@ -1,0 +1,3450 @@
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+
+interface EmailSettings {
+  smtp_host: string;
+  smtp_port: number;
+  smtp_secure: boolean;
+  smtp_user: string;
+  smtp_password?: string;
+  from_email: string;
+  from_name: string;
+  auto_send_order_confirmation: boolean;
+  auto_send_status_updates: boolean;
+  auto_send_invoices: boolean;
+  auto_send_welcome: boolean;
+  low_stock_alert_email: string;
+  provider: 'custom' | 'gmail' | 'outlook' | 'yahoo';
+  connection_mode: 'standard' | 'oauth2' | 'app_password';
+}
+
+interface EmailTemplate {
+  id: number;
+  name: string;
+  type: string;
+  subject: string;
+  content: string;
+  active: boolean;
+}
+
+interface EmailSchedule {
+  id: number;
+  name: string;
+  template_id: number;
+  recipient_type: 'all_customers' | 'new_customers' | 'inactive_customers' | 'specific_emails';
+  recipients?: string[];
+  schedule_type: 'immediate' | 'daily' | 'weekly' | 'monthly';
+  schedule_time?: string;
+  active: boolean;
+  last_sent?: string;
+  next_send?: string;
+}
+
+interface EmailLog {
+  id: number;
+  recipient_email: string;
+  recipient_name: string;
+  subject: string;
+  email_type: string;
+  status: string;
+  error_message?: string;
+  sent_at?: string;
+  created_at: string;
+  order_id?: number;
+  user_id?: number;
+  firstName?: string;
+  lastName?: string;
+}
+
+interface EmailStats {
+  total: number;
+  sent: number;
+  failed: number;
+  pending: number;
+  byType: Array<{ email_type: string; count: number }>;
+  last30Days: Array<{ date: string; count: number }>;
+}
+
+const EmailManager: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<'settings' | 'templates' | 'scheduling' | 'logs' | 'stats' | 'test'>('settings');
+  const [settings, setSettings] = useState<EmailSettings>({
+    smtp_host: '',
+    smtp_port: 587,
+    smtp_secure: false,
+    smtp_user: '',
+    smtp_password: '',
+    from_email: '',
+    from_name: 'Larguer les Amar',
+    auto_send_order_confirmation: true,
+    auto_send_status_updates: true,
+    auto_send_invoices: true,
+    auto_send_welcome: true,
+    low_stock_alert_email: '',
+    provider: 'custom',
+    connection_mode: 'standard'
+  });
+  const [logs, setLogs] = useState<EmailLog[]>([
+    {
+      id: 1,
+      recipient_email: 'client1@example.com',
+      recipient_name: 'Marie Dupont',
+      subject: 'Confirmation de votre commande - Larguer les Amar',
+      email_type: 'order_confirmation',
+      status: 'sent',
+      sent_at: '2024-09-01T10:30:00Z',
+      created_at: '2024-09-01T10:30:00Z',
+      order_id: 12345,
+      user_id: 1,
+      firstName: 'Marie',
+      lastName: 'Dupont'
+    },
+    {
+      id: 2,
+      recipient_email: 'client2@example.com',
+      recipient_name: 'Pierre Martin',
+      subject: 'Mise à jour de votre commande #12346',
+      email_type: 'status_update',
+      status: 'sent',
+      sent_at: '2024-09-01T11:15:00Z',
+      created_at: '2024-09-01T11:15:00Z',
+      order_id: 12346,
+      user_id: 2,
+      firstName: 'Pierre',
+      lastName: 'Martin'
+    },
+    {
+      id: 3,
+      recipient_email: 'test@example.com',
+      recipient_name: 'Test User',
+      subject: 'Test d\'envoi d\'email - Larguer les Amar',
+      email_type: 'test',
+      status: 'sent',
+      sent_at: '2024-09-01T14:20:00Z',
+      created_at: '2024-09-01T14:20:00Z',
+      user_id: 999,
+      firstName: 'Test',
+      lastName: 'User'
+    },
+    {
+      id: 4,
+      recipient_email: 'newsletter@example.com',
+      recipient_name: 'Client Newsletter',
+      subject: '🌟 Offres spéciales Larguer les Amar - Cette semaine',
+      email_type: 'newsletter',
+      status: 'failed',
+      error_message: 'Adresse email invalide',
+      created_at: '2024-09-01T09:00:00Z',
+      user_id: 3,
+      firstName: 'Client',
+      lastName: 'Newsletter'
+    },
+    {
+      id: 5,
+      recipient_email: 'welcome@example.com',
+      recipient_name: 'Nouveau Client',
+      subject: 'Bienvenue chez Larguer les Amar !',
+      email_type: 'welcome',
+      status: 'sent',
+      sent_at: '2024-08-31T16:45:00Z',
+      created_at: '2024-08-31T16:45:00Z',
+      user_id: 4,
+      firstName: 'Nouveau',
+      lastName: 'Client'
+    }
+  ]);
+  const [stats, setStats] = useState<EmailStats | null>({
+    total: 1247,
+    sent: 1189,
+    failed: 45,
+    pending: 13,
+    byType: [
+      { email_type: 'order_confirmation', count: 456 },
+      { email_type: 'status_update', count: 234 },
+      { email_type: 'newsletter', count: 189 },
+      { email_type: 'welcome', count: 156 },
+      { email_type: 'payment_reminder', count: 98 },
+      { email_type: 'test', count: 114 }
+    ],
+    last30Days: [
+      { date: '2024-09-01', count: 45 },
+      { date: '2024-08-31', count: 38 },
+      { date: '2024-08-30', count: 52 },
+      { date: '2024-08-29', count: 41 },
+      { date: '2024-08-28', count: 35 },
+      { date: '2024-08-27', count: 48 },
+      { date: '2024-08-26', count: 39 },
+      { date: '2024-08-25', count: 42 },
+      { date: '2024-08-24', count: 37 },
+      { date: '2024-08-23', count: 44 }
+    ]
+  });
+  const [templates, setTemplates] = useState<EmailTemplate[]>([
+    {
+      id: 1,
+      name: 'Confirmation de commande',
+      type: 'order_confirmation',
+      subject: 'Confirmation de votre commande - Larguer les Amar',
+      content: `<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Confirmation de commande</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8f9fa;">
+    <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <!-- Header -->
+        <div style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); padding: 40px 30px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 700;">LARGUER LES AMAR</h1>
+            <p style="color: #e0e7ff; margin: 10px 0 0 0; font-size: 16px;">Aquariophilie professionnelle</p>
+        </div>
+
+        <!-- Content -->
+        <div style="padding: 40px 30px;">
+            <h2 style="color: #1f2937; margin: 0 0 20px 0; font-size: 24px; font-weight: 600;">Confirmation de commande</h2>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 0 0 30px 0;">
+                Bonjour <strong>{{customer_name}}</strong>,<br><br>
+                Merci d'avoir choisi Larguer les Amar ! Votre commande a été enregistrée avec succès.
+            </p>
+
+            <!-- Order Details -->
+            <div style="background-color: #f3f4f6; border-radius: 8px; padding: 25px; margin: 30px 0;">
+                <h3 style="color: #1f2937; margin: 0 0 20px 0; font-size: 18px; font-weight: 600;">Détails de la commande</h3>
+
+                <div style="background-color: #ffffff; border-radius: 6px; padding: 20px;">
+                    <p style="margin: 0 0 10px 0; color: #4b5563;"><strong>Numéro de commande:</strong> {{order_number}}</p>
+                    <p style="margin: 0 0 10px 0; color: #4b5563;"><strong>Date:</strong> {{order_date}}</p>
+                    <p style="margin: 0 0 10px 0; color: #4b5563;"><strong>Statut:</strong> <span style="color: #059669; font-weight: 600;">Confirmée</span></p>
+
+                    <!-- Products -->
+                    <div style="border-top: 1px solid #e5e7eb; padding-top: 15px; margin-top: 15px;">
+                        <h4 style="color: #1f2937; margin: 0 0 15px 0; font-size: 16px; font-weight: 600;">Articles commandés</h4>
+                        {{order_items}}
+                    </div>
+
+                    <div style="border-top: 1px solid #e5e7eb; padding-top: 15px; margin-top: 15px; text-align: right;">
+                        <p style="margin: 0; color: #1f2937; font-size: 18px; font-weight: 600;">Total: {{order_total}} €</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Shipping Info -->
+            <div style="background-color: #eff6ff; border-left: 4px solid #3b82f6; padding: 20px; margin: 30px 0; border-radius: 4px;">
+                <h4 style="color: #1e40af; margin: 0 0 10px 0; font-size: 16px; font-weight: 600;">📦 Informations de livraison</h4>
+                <p style="margin: 0; color: #3730a3; font-size: 14px;">
+                    <strong>Adresse:</strong> {{shipping_address}}<br>
+                    <strong>Délai estimé:</strong> 3-5 jours ouvrés
+                </p>
+            </div>
+
+            <!-- Next Steps -->
+            <div style="background-color: #f0fdf4; border-left: 4px solid #10b981; padding: 20px; margin: 30px 0; border-radius: 4px;">
+                <h4 style="color: #047857; margin: 0 0 10px 0; font-size: 16px; font-weight: 600;">🚚 Prochaines étapes</h4>
+                <ul style="margin: 0; padding-left: 20px; color: #065f46;">
+                    <li style="margin-bottom: 5px;">Préparation de votre commande</li>
+                    <li style="margin-bottom: 5px;">Expédition sous 24-48h</li>
+                    <li style="margin-bottom: 5px;">Suivi par email et SMS</li>
+                    <li>Confirmation de livraison</li>
+                </ul>
+            </div>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 30px 0;">
+                Pour toute question concernant votre commande, n'hésitez pas à nous contacter :<br>
+                📧 <a href="mailto:contact@larguerlesamar.com" style="color: #3b82f6; text-decoration: none;">contact@larguerlesamar.com</a><br>
+                📞 01 23 45 67 89
+            </p>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 20px 0;">
+                Merci de votre confiance,<br>
+                <strong>L'équipe Larguer les Amar</strong>
+            </p>
+        </div>
+
+        <!-- Footer -->
+        <div style="background-color: #1f2937; padding: 30px; text-align: center;">
+            <p style="color: #9ca3af; font-size: 14px; margin: 0 0 10px 0;">
+                Larguer les Amar - Votre spécialiste en aquariophilie
+            </p>
+            <p style="color: #6b7280; font-size: 12px; margin: 0;">
+                Cet email a été envoyé automatiquement. Merci de ne pas y répondre directement.
+            </p>
+        </div>
+    </div>
+</body>
+</html>`,
+      active: true
+    },
+    {
+      id: 2,
+      name: 'Mise à jour de statut',
+      type: 'status_update',
+      subject: 'Mise à jour de votre commande {{order_number}} - Larguer les Amar',
+      content: `<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mise à jour de commande</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8f9fa;">
+    <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <!-- Header -->
+        <div style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); padding: 40px 30px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 700;">LARGUER LES AMAR</h1>
+            <p style="color: #e0e7ff; margin: 10px 0 0 0; font-size: 16px;">Aquariophilie professionnelle</p>
+        </div>
+
+        <!-- Content -->
+        <div style="padding: 40px 30px;">
+            <h2 style="color: #1f2937; margin: 0 0 20px 0; font-size: 24px; font-weight: 600;">Mise à jour de commande</h2>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 0 0 30px 0;">
+                Bonjour <strong>{{customer_name}}</strong>,<br><br>
+                Le statut de votre commande a été mis à jour.
+            </p>
+
+            <!-- Status Update -->
+            <div style="background-color: #f3f4f6; border-radius: 8px; padding: 25px; margin: 30px 0; text-align: center;">
+                <div style="font-size: 48px; margin-bottom: 15px;">{{status_icon}}</div>
+                <h3 style="color: #1f2937; margin: 0 0 10px 0; font-size: 20px; font-weight: 600;">{{status_title}}</h3>
+                <p style="color: #4b5563; margin: 0; font-size: 16px;">{{status_message}}</p>
+            </div>
+
+            <!-- Order Details -->
+            <div style="background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 25px; margin: 30px 0;">
+                <h4 style="color: #1f2937; margin: 0 0 15px 0; font-size: 18px; font-weight: 600;">Détails de la commande</h4>
+                <p style="margin: 0 0 8px 0; color: #4b5563;"><strong>Numéro:</strong> {{order_number}}</p>
+                <p style="margin: 0 0 8px 0; color: #4b5563;"><strong>Date:</strong> {{order_date}}</p>
+                <p style="margin: 0 0 8px 0; color: #4b5563;"><strong>Statut actuel:</strong> <span style="color: {{status_color}}; font-weight: 600;">{{status_text}}</span></p>
+                {{tracking_info}}
+            </div>
+
+            <!-- Next Steps -->
+            <div style="background-color: #eff6ff; border-left: 4px solid #3b82f6; padding: 20px; margin: 30px 0; border-radius: 4px;">
+                <h4 style="color: #1e40af; margin: 0 0 10px 0; font-size: 16px; font-weight: 600;">📋 Prochaines étapes</h4>
+                <div style="color: #3730a3; font-size: 14px;">
+                    {{next_steps}}
+                </div>
+            </div>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 30px 0;">
+                Pour suivre votre commande en temps réel, connectez-vous à votre compte client.<br>
+                Pour toute question, contactez-nous :<br>
+                📧 <a href="mailto:contact@larguerlesamar.com" style="color: #3b82f6; text-decoration: none;">contact@larguerlesamar.com</a><br>
+                📞 01 23 45 67 89
+            </p>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 20px 0;">
+                Cordialement,<br>
+                <strong>L'équipe Larguer les Amar</strong>
+            </p>
+        </div>
+
+        <!-- Footer -->
+        <div style="background-color: #1f2937; padding: 30px; text-align: center;">
+            <p style="color: #9ca3af; font-size: 14px; margin: 0 0 10px 0;">
+                Larguer les Amar - Votre spécialiste en aquariophilie
+            </p>
+            <p style="color: #6b7280; font-size: 12px; margin: 0;">
+                Cet email a été envoyé automatiquement. Merci de ne pas y répondre directement.
+            </p>
+        </div>
+    </div>
+</body>
+</html>`,
+      active: true
+    },
+    {
+      id: 3,
+      name: 'Email de bienvenue',
+      type: 'welcome',
+      subject: 'Bienvenue chez Larguer les Amar !',
+      content: `<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bienvenue</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8f9fa;">
+    <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <!-- Header -->
+        <div style="background: linear-gradient(135deg, #059669 0%, #10b981 100%); padding: 40px 30px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 700;">LARGUER LES AMAR</h1>
+            <p style="color: #ecfdf5; margin: 10px 0 0 0; font-size: 16px;">Bienvenue dans notre communauté aquariophile</p>
+        </div>
+
+        <!-- Content -->
+        <div style="padding: 40px 30px;">
+            <h2 style="color: #1f2937; margin: 0 0 20px 0; font-size: 24px; font-weight: 600;">Bienvenue {{customer_name}} ! 🎉</h2>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 0 0 30px 0;">
+                Merci de nous avoir choisi pour votre passion de l'aquariophilie. Nous sommes ravis de vous accueillir
+                dans notre communauté d'amateurs et de professionnels.
+            </p>
+
+            <!-- Welcome Benefits -->
+            <div style="background-color: #f0fdf4; border-left: 4px solid #10b981; padding: 25px; margin: 30px 0; border-radius: 8px;">
+                <h3 style="color: #047857; margin: 0 0 15px 0; font-size: 18px; font-weight: 600;">🎁 Vos avantages client</h3>
+                <ul style="margin: 0; padding-left: 20px; color: #065f46;">
+                    <li style="margin-bottom: 8px;">💰 <strong>Remises exclusives</strong> sur vos prochains achats</li>
+                    <li style="margin-bottom: 8px;">🚚 <strong>Livraison gratuite</strong> dès 50€ d'achat</li>
+                    <li style="margin-bottom: 8px;">📞 <strong>Support technique</strong> personnalisé</li>
+                    <li style="margin-bottom: 8px;">📰 <strong>Newsletter exclusive</strong> avec conseils d'experts</li>
+                    <li>🎯 <strong>Précommandes</strong> sur les nouveaux arrivages</li>
+                </ul>
+            </div>
+
+            <!-- Featured Products -->
+            <div style="background-color: #f3f4f6; border-radius: 8px; padding: 25px; margin: 30px 0;">
+                <h3 style="color: #1f2937; margin: 0 0 20px 0; font-size: 18px; font-weight: 600; text-align: center;">🌟 Découvrez nos best-sellers</h3>
+
+                <div style="display: table; width: 100%; margin-bottom: 15px;">
+                    <div style="display: table-cell; width: 30%; vertical-align: top; padding-right: 15px;">
+                        <div style="background-color: #ffffff; border-radius: 6px; padding: 15px; text-align: center; border: 1px solid #e5e7eb;">
+                            <div style="font-size: 32px; margin-bottom: 10px;">🐠</div>
+                            <h4 style="color: #1f2937; margin: 0 0 5px 0; font-size: 14px; font-weight: 600;">Poissons Tropicaux</h4>
+                            <p style="color: #6b7280; margin: 0; font-size: 12px;">Collection exclusive</p>
+                        </div>
+                    </div>
+                    <div style="display: table-cell; width: 30%; vertical-align: top; padding: 0 15px;">
+                        <div style="background-color: #ffffff; border-radius: 6px; padding: 15px; text-align: center; border: 1px solid #e5e7eb;">
+                            <div style="font-size: 32px; margin-bottom: 10px;">🌱</div>
+                            <h4 style="color: #1f2937; margin: 0 0 5px 0; font-size: 14px; font-weight: 600;">Plantes Aquatiques</h4>
+                            <p style="color: #6b7280; margin: 0; font-size: 12px;">Qualité premium</p>
+                        </div>
+                    </div>
+                    <div style="display: table-cell; width: 30%; vertical-align: top; padding-left: 15px;">
+                        <div style="background-color: #ffffff; border-radius: 6px; padding: 15px; text-align: center; border: 1px solid #e5e7eb;">
+                            <div style="font-size: 32px; margin-bottom: 10px;">🔧</div>
+                            <h4 style="color: #1f2937; margin: 0 0 5px 0; font-size: 14px; font-weight: 600;">Équipements</h4>
+                            <p style="color: #6b7280; margin: 0; font-size: 12px;">Matériel professionnel</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Call to Action -->
+            <div style="text-align: center; margin: 40px 0;">
+                <a href="{{store_url}}" style="background: linear-gradient(135deg, #059669 0%, #10b981 100%); color: #ffffff; padding: 15px 30px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; display: inline-block;">
+                    🛍️ Découvrir notre boutique
+                </a>
+            </div>
+
+            <!-- Contact Info -->
+            <div style="background-color: #eff6ff; border-left: 4px solid #3b82f6; padding: 20px; margin: 30px 0; border-radius: 4px;">
+                <h4 style="color: #1e40af; margin: 0 0 10px 0; font-size: 16px; font-weight: 600;">📞 Besoin d'aide ?</h4>
+                <p style="margin: 0; color: #3730a3; font-size: 14px;">
+                    Notre équipe d'experts est là pour vous accompagner dans vos projets aquariophiles.<br>
+                    📧 <a href="mailto:contact@larguerlesamar.com" style="color: #3b82f6; text-decoration: none;">contact@larguerlesamar.com</a><br>
+                    📞 01 23 45 67 89<br>
+                    🕒 Lun-Ven: 9h-18h | Sam: 9h-12h
+                </p>
+            </div>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 30px 0;">
+                Nous espérons que vous trouverez tout ce dont vous avez besoin pour créer et entretenir
+                votre aquarium de rêve. N'hésitez pas à nous contacter pour toute question !
+            </p>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 20px 0;">
+                Bienvenue dans la famille Larguer les Amar,<br>
+                <strong>L'équipe Larguer les Amar</strong>
+            </p>
+        </div>
+
+        <!-- Footer -->
+        <div style="background-color: #1f2937; padding: 30px; text-align: center;">
+            <p style="color: #9ca3af; font-size: 14px; margin: 0 0 10px 0;">
+                Larguer les Amar - Votre spécialiste en aquariophilie depuis 1995
+            </p>
+            <p style="color: #6b7280; font-size: 12px; margin: 0;">
+                Cet email a été envoyé automatiquement. Merci de ne pas y répondre directement.
+            </p>
+        </div>
+    </div>
+</body>
+</html>`,
+      active: true
+    },
+    {
+      id: 4,
+      name: 'Newsletter promotionnelle',
+      type: 'newsletter',
+      subject: '🌟 Offres spéciales Larguer les Amar - Cette semaine',
+      content: `<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Newsletter Larguer les Amar</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8f9fa;">
+    <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <!-- Header -->
+        <div style="background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%); padding: 40px 30px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 700;">LARGUER LES AMAR</h1>
+            <p style="color: #e9d5ff; margin: 10px 0 0 0; font-size: 16px;">Votre newsletter aquariophile</p>
+        </div>
+
+        <!-- Content -->
+        <div style="padding: 40px 30px;">
+            <h2 style="color: #1f2937; margin: 0 0 20px 0; font-size: 24px; font-weight: 600;">🌟 Offres de la semaine</h2>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 0 0 30px 0;">
+                Bonjour <strong>{{customer_name}}</strong>,<br><br>
+                Découvrez nos offres exceptionnelles de cette semaine !
+            </p>
+
+            <!-- Featured Offer -->
+            <div style="background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border-radius: 12px; padding: 30px; margin: 30px 0; text-align: center; border: 2px solid #f59e0b;">
+                <div style="font-size: 48px; margin-bottom: 15px;">🎯</div>
+                <h3 style="color: #92400e; margin: 0 0 15px 0; font-size: 22px; font-weight: 700;">OFFRE SPÉCIALE</h3>
+                <p style="color: #78350f; margin: 0 0 20px 0; font-size: 18px; font-weight: 600;">-30% sur tous les poissons tropicaux</p>
+                <p style="color: #92400e; margin: 0 0 25px 0; font-size: 14px;">Valable jusqu'à dimanche minuit</p>
+                <a href="{{store_url}}/poissons" style="background: #f59e0b; color: #92400e; padding: 12px 25px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">
+                    🛍️ Voir l'offre
+                </a>
+            </div>
+
+            <!-- Product Grid -->
+            <div style="margin: 40px 0;">
+                <h3 style="color: #1f2937; margin: 0 0 25px 0; font-size: 20px; font-weight: 600; text-align: center;">✨ Nouveautés de la semaine</h3>
+
+                <div style="display: table; width: 100%; margin-bottom: 20px;">
+                    <div style="display: table-cell; width: 48%; vertical-align: top; padding-right: 2%;">
+                        <div style="background-color: #f3f4f6; border-radius: 8px; padding: 20px; border: 1px solid #e5e7eb;">
+                            <div style="font-size: 36px; text-align: center; margin-bottom: 15px;">🐟</div>
+                            <h4 style="color: #1f2937; margin: 0 0 10px 0; font-size: 16px; font-weight: 600;">Nouveaux Discus</h4>
+                            <p style="color: #4b5563; margin: 0 0 15px 0; font-size: 14px;">Arrivage de discus royal blue et turquoise</p>
+                            <div style="text-align: center;">
+                                <span style="color: #059669; font-weight: 600; font-size: 18px;">À partir de 45€</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="display: table-cell; width: 48%; vertical-align: top; padding-left: 2%;">
+                        <div style="background-color: #f3f4f6; border-radius: 8px; padding: 20px; border: 1px solid #e5e7eb;">
+                            <div style="font-size: 36px; text-align: center; margin-bottom: 15px;">🌿</div>
+                            <h4 style="color: #1f2937; margin: 0 0 10px 0; font-size: 16px; font-weight: 600;">Plantes Naturelles</h4>
+                            <p style="color: #4b5563; margin: 0 0 15px 0; font-size: 14px;">Collection de plantes d'aquarium naturelles</p>
+                            <div style="text-align: center;">
+                                <span style="color: #dc2626; font-weight: 600; font-size: 16px; text-decoration: line-through;">29€</span>
+                                <span style="color: #059669; font-weight: 600; font-size: 18px; margin-left: 10px;">19€</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tips Section -->
+            <div style="background-color: #eff6ff; border-left: 4px solid #3b82f6; padding: 25px; margin: 30px 0; border-radius: 8px;">
+                <h4 style="color: #1e40af; margin: 0 0 15px 0; font-size: 18px; font-weight: 600;">💡 Conseil du mois</h4>
+                <p style="color: #3730a3; margin: 0 0 15px 0; font-size: 16px; line-height: 1.6;">
+                    <strong>Maintenance de l'aquarium :</strong> Pensez à vérifier régulièrement le pH de votre eau.
+                    Un pH stable entre 6.5 et 7.5 est idéal pour la plupart des poissons tropicaux.
+                </p>
+                <a href="{{store_url}}/conseils" style="color: #3b82f6; text-decoration: none; font-weight: 600;">📖 Lire tous nos conseils →</a>
+            </div>
+
+            <!-- Social Proof -->
+            <div style="background-color: #f0fdf4; border-radius: 8px; padding: 25px; margin: 30px 0; text-align: center;">
+                <h4 style="color: #047857; margin: 0 0 15px 0; font-size: 18px; font-weight: 600;">⭐ Avis de nos clients</h4>
+                <blockquote style="color: #065f46; font-style: italic; margin: 0 0 15px 0; font-size: 16px;">
+                    "Service impeccable et produits de qualité. Mon aquarium n'a jamais été aussi beau !"
+                </blockquote>
+                <p style="color: #047857; margin: 0; font-size: 14px; font-weight: 600;">- Marie D., Paris</p>
+            </div>
+
+            <!-- CTA -->
+            <div style="text-align: center; margin: 40px 0;">
+                <a href="{{store_url}}" style="background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%); color: #ffffff; padding: 15px 30px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; display: inline-block;">
+                    🛍️ Visiter la boutique
+                </a>
+            </div>
+
+            <!-- Footer Links -->
+            <div style="border-top: 1px solid #e5e7eb; padding-top: 25px; margin-top: 30px;">
+                <div style="text-align: center;">
+                    <a href="{{store_url}}/nouveautes" style="color: #6b7280; text-decoration: none; margin: 0 15px; font-size: 14px;">Nouveautés</a>
+                    <a href="{{store_url}}/promotions" style="color: #6b7280; text-decoration: none; margin: 0 15px; font-size: 14px;">Promotions</a>
+                    <a href="{{store_url}}/conseils" style="color: #6b7280; text-decoration: none; margin: 0 15px; font-size: 14px;">Conseils</a>
+                    <a href="{{store_url}}/contact" style="color: #6b7280; text-decoration: none; margin: 0 15px; font-size: 14px;">Contact</a>
+                </div>
+            </div>
+
+            <p style="color: #6b7280; font-size: 12px; line-height: 1.5; margin: 20px 0; text-align: center;">
+                Vous recevez cette newsletter car vous êtes inscrit à notre liste de diffusion.<br>
+                <a href="{{unsubscribe_url}}" style="color: #6b7280; text-decoration: underline;">Se désabonner</a>
+            </p>
+        </div>
+
+        <!-- Footer -->
+        <div style="background-color: #1f2937; padding: 30px; text-align: center;">
+            <p style="color: #9ca3af; font-size: 14px; margin: 0 0 10px 0;">
+                Larguer les Amar - Votre spécialiste en aquariophilie
+            </p>
+            <p style="color: #6b7280; font-size: 12px; margin: 0;">
+                Cet email a été envoyé automatiquement. Merci de ne pas y répondre directement.
+            </p>
+        </div>
+    </div>
+</body>
+</html>`,
+      active: true
+    },
+    {
+      id: 5,
+      name: 'Rappel de paiement',
+      type: 'payment_reminder',
+      subject: 'Rappel de paiement - Commande {{order_number}}',
+      content: `<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rappel de paiement</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8f9fa;">
+    <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
+        <!-- Header -->
+        <div style="background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%); padding: 40px 30px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 700;">LARGUER LES AMAR</h1>
+            <p style="color: #fecaca; margin: 10px 0 0 0; font-size: 16px;">Rappel de paiement</p>
+        </div>
+
+        <!-- Content -->
+        <div style="padding: 40px 30px;">
+            <h2 style="color: #1f2937; margin: 0 0 20px 0; font-size: 24px; font-weight: 600;">Rappel de paiement</h2>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 0 0 30px 0;">
+                Bonjour <strong>{{customer_name}}</strong>,<br><br>
+                Nous vous rappelons que le paiement de votre commande n'a pas encore été finalisé.
+            </p>
+
+            <!-- Payment Reminder -->
+            <div style="background-color: #fef2f2; border-left: 4px solid #dc2626; padding: 25px; margin: 30px 0; border-radius: 8px;">
+                <h3 style="color: #991b1b; margin: 0 0 15px 0; font-size: 18px; font-weight: 600;">💳 Paiement en attente</h3>
+                <p style="color: #7f1d1d; margin: 0 0 15px 0; font-size: 16px;">
+                    Votre commande <strong>{{order_number}}</strong> est réservée mais nécessite un paiement pour être traitée.
+                </p>
+                <div style="background-color: #ffffff; border-radius: 6px; padding: 15px; border: 1px solid #fecaca;">
+                    <p style="margin: 0 0 8px 0; color: #4b5563;"><strong>Montant à payer:</strong> <span style="color: #dc2626; font-size: 18px; font-weight: 600;">{{order_total}} €</span></p>
+                    <p style="margin: 0 0 8px 0; color: #4b5563;"><strong>Date de commande:</strong> {{order_date}}</p>
+                    <p style="margin: 0 0 8px 0; color: #4b5563;"><strong>Délai de paiement:</strong> <span style="color: #dc2626; font-weight: 600;">24 heures</span></p>
+                </div>
+            </div>
+
+            <!-- Payment Methods -->
+            <div style="background-color: #f3f4f6; border-radius: 8px; padding: 25px; margin: 30px 0;">
+                <h4 style="color: #1f2937; margin: 0 0 15px 0; font-size: 18px; font-weight: 600;">💳 Moyens de paiement acceptés</h4>
+                <div style="display: table; width: 100%;">
+                    <div style="display: table-cell; width: 50%; vertical-align: top; padding-right: 10px;">
+                        <ul style="margin: 0; padding-left: 20px; color: #4b5563;">
+                            <li style="margin-bottom: 8px;">💳 Carte bancaire (Visa, MasterCard)</li>
+                            <li style="margin-bottom: 8px;">🏦 Virement bancaire</li>
+                        </ul>
+                    </div>
+                    <div style="display: table-cell; width: 50%; vertical-align: top; padding-left: 10px;">
+                        <ul style="margin: 0; padding-left: 20px; color: #4b5563;">
+                            <li style="margin-bottom: 8px;">📱 PayPal</li>
+                            <li style="margin-bottom: 8px;">💰 Espèces en magasin</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Call to Action -->
+            <div style="text-align: center; margin: 40px 0;">
+                <a href="{{payment_url}}" style="background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%); color: #ffffff; padding: 15px 30px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; display: inline-block;">
+                    💳 Payer maintenant
+                </a>
+            </div>
+
+            <!-- Warning -->
+            <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 20px; margin: 30px 0; border-radius: 4px;">
+                <h4 style="color: #92400e; margin: 0 0 10px 0; font-size: 16px; font-weight: 600;">⚠️ Important</h4>
+                <p style="margin: 0; color: #78350f; font-size: 14px;">
+                    Si le paiement n'est pas effectué dans les 24 heures, votre commande sera automatiquement annulée
+                    et les articles remis en vente.
+                </p>
+            </div>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 30px 0;">
+                Pour toute question concernant votre paiement ou votre commande, n'hésitez pas à nous contacter :<br>
+                📧 <a href="mailto:contact@larguerlesamar.com" style="color: #3b82f6; text-decoration: none;">contact@larguerlesamar.com</a><br>
+                📞 01 23 45 67 89
+            </p>
+
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 20px 0;">
+                Cordialement,<br>
+                <strong>L'équipe Larguer les Amar</strong>
+            </p>
+        </div>
+
+        <!-- Footer -->
+        <div style="background-color: #1f2937; padding: 30px; text-align: center;">
+            <p style="color: #9ca3af; font-size: 14px; margin: 0 0 10px 0;">
+                Larguer les Amar - Votre spécialiste en aquariophilie
+            </p>
+            <p style="color: #6b7280; font-size: 12px; margin: 0;">
+                Cet email a été envoyé automatiquement. Merci de ne pas y répondre directement.
+            </p>
+        </div>
+    </div>
+</body>
+</html>`,
+      active: true
+    }
+  ]);
+  const [schedules, setSchedules] = useState<EmailSchedule[]>([
+    {
+      id: 1,
+      name: 'Newsletter hebdomadaire',
+      template_id: 4, // Newsletter template
+      recipient_type: 'all_customers',
+      recipients: [],
+      schedule_type: 'weekly',
+      schedule_time: '09:00',
+      active: true,
+      last_sent: '2024-08-25T09:00:00Z',
+      next_send: '2024-09-01T09:00:00Z'
+    },
+    {
+      id: 2,
+      name: 'Relance panier abandonné',
+      template_id: 5, // Payment reminder template
+      recipient_type: 'specific_emails',
+      recipients: [],
+      schedule_type: 'immediate',
+      active: false,
+      last_sent: undefined,
+      next_send: undefined
+    },
+    {
+      id: 3,
+      name: 'Offres promotionnelles',
+      template_id: 4, // Newsletter template
+      recipient_type: 'new_customers',
+      recipients: [],
+      schedule_type: 'monthly',
+      schedule_time: '10:00',
+      active: true,
+      last_sent: '2024-08-15T10:00:00Z',
+      next_send: '2024-09-15T10:00:00Z'
+    }
+  ]);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [editingTemplate, setEditingTemplate] = useState<EmailTemplate | null>(null);
+  const [editingSchedule, setEditingSchedule] = useState<EmailSchedule | null>(null);
+  const [showPreview, setShowPreview] = useState<EmailTemplate | null>(null);
+  const [showTemplateMenu, setShowTemplateMenu] = useState(false);
+  const [testEmail, setTestEmail] = useState({
+    to: '',
+    subject: 'Test d\'envoi d\'email - Larguer les Amar',
+    message: 'Ceci est un email de test envoyé depuis l\'administration.',
+    templateId: undefined as number | undefined
+  });
+
+  const token = localStorage.getItem('token');
+  const apiClient = axios.create({
+    baseURL: 'http://localhost:3001/api',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+
+  useEffect(() => {
+    loadSettings();
+    loadTemplates();
+    loadSchedules();
+    loadStats();
+    loadLogs();
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'logs') {
+      loadLogs();
+    }
+  }, [activeTab]);
+
+  // Fermer les menus déroulants lors d'un clic extérieur
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (showTemplateMenu && !(event.target as Element).closest('.template-menu')) {
+        setShowTemplateMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showTemplateMenu]);
+
+  const showMessage = (type: 'success' | 'error', text: string) => {
+    setMessage({ type, text });
+    setTimeout(() => setMessage(null), 5000);
+  };
+
+  const loadSettings = async () => {
+    try {
+      const response = await apiClient.get('/email/settings');
+      if (response.data) {
+        setSettings(prev => ({ ...prev, ...response.data }));
+      }
+    } catch (error) {
+      console.error('Erreur chargement paramètres email:', error);
+    }
+  };
+
+  // Template management functions
+  const loadTemplates = async () => {
+    try {
+      const response = await apiClient.get('/admin/email-templates');
+      if (response.data) {
+        setTemplates(response.data);
+      }
+    } catch (error) {
+      console.error('Erreur lors du chargement des templates:', error);
+      // Keep default templates if API fails
+    }
+  };
+
+  const saveTemplate = async (template: EmailTemplate) => {
+    try {
+      const response = await apiClient.post('/admin/email-templates', template);
+      if (response.data) {
+        setTemplates(prev => prev.map(t => t.id === template.id ? response.data : t));
+        showMessage('success', 'Template sauvegardé avec succès');
+      }
+    } catch (error) {
+      console.error('Erreur lors de la sauvegarde du template:', error);
+      // Fallback to local state update
+      setTemplates(prev => prev.map(t => t.id === template.id ? template : t));
+      showMessage('success', 'Template sauvegardé (localement)');
+    }
+  };
+
+  const createTemplate = async (templateData: Omit<EmailTemplate, 'id'>) => {
+    try {
+      const response = await apiClient.post('/admin/email-templates', templateData);
+      if (response.data) {
+        setTemplates(prev => [...prev, response.data]);
+        showMessage('success', 'Nouveau template créé avec succès');
+      }
+    } catch (error) {
+      console.error('Erreur lors de la création du template:', error);
+      // Fallback to local state creation
+      const newTemplate = {
+        ...templateData,
+        id: Math.max(...templates.map(t => t.id), 0) + 1
+      };
+      setTemplates(prev => [...prev, newTemplate]);
+      showMessage('success', 'Template créé (localement)');
+    }
+  };
+
+  const deleteTemplate = async (templateId: number) => {
+    try {
+      await apiClient.delete(`/admin/email-templates/${templateId}`);
+      setTemplates(prev => prev.filter(t => t.id !== templateId));
+      showMessage('success', 'Template supprimé avec succès');
+    } catch (error) {
+      console.error('Erreur lors de la suppression du template:', error);
+      // Fallback to local state update
+      setTemplates(prev => prev.filter(t => t.id !== templateId));
+      showMessage('success', 'Template supprimé (localement)');
+    }
+  };
+
+  const toggleTemplateStatus = async (templateId: number) => {
+    const template = templates.find(t => t.id === templateId);
+    if (!template) return;
+
+    const updatedTemplate = { ...template, active: !template.active };
+    try {
+      await saveTemplate(updatedTemplate);
+    } catch (error) {
+      // Revert on error
+      setTemplates(prev => prev.map(t => t.id === templateId ? template : t));
+    }
+  };
+
+  const loadLogs = async () => {
+    try {
+      setLoading(true);
+      const response = await apiClient.get('/email/logs?limit=100');
+      setLogs(response.data.logs);
+    } catch (error) {
+      console.error('Erreur chargement logs email:', error);
+      showMessage('error', 'Erreur lors du chargement des logs d\'emails');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadStats = async () => {
+    try {
+      const response = await apiClient.get('/email/stats');
+      setStats(response.data);
+    } catch (error) {
+      console.error('Erreur chargement stats email:', error);
+    }
+  };
+
+  // Configuration automatique selon le fournisseur
+  const configureProvider = (provider: 'custom' | 'gmail' | 'outlook' | 'yahoo') => {
+    let newSettings = { ...settings, provider };
+    
+    switch (provider) {
+      case 'gmail':
+        newSettings = {
+          ...newSettings,
+          smtp_host: 'smtp.gmail.com',
+          smtp_port: 587,
+          smtp_secure: false,
+          connection_mode: 'app_password' // Gmail nécessite des mots de passe d'application
+        };
+        break;
+      case 'outlook':
+        newSettings = {
+          ...newSettings,
+          smtp_host: 'smtp-mail.outlook.com',
+          smtp_port: 587,
+          smtp_secure: false,
+          connection_mode: 'standard'
+        };
+        break;
+      case 'yahoo':
+        newSettings = {
+          ...newSettings,
+          smtp_host: 'smtp.mail.yahoo.com',
+          smtp_port: 587,
+          smtp_secure: false,
+          connection_mode: 'app_password'
+        };
+        break;
+      default:
+        newSettings = {
+          ...newSettings,
+          smtp_host: '',
+          smtp_port: 587,
+          smtp_secure: false,
+          connection_mode: 'standard'
+        };
+    }
+    
+    setSettings(newSettings);
+  };
+
+  const getProviderInstructions = () => {
+    switch (settings.provider) {
+      case 'gmail':
+        return {
+          title: 'Configuration Gmail',
+          instructions: [
+            '1. Activez la vérification en 2 étapes sur votre compte Gmail',
+            '2. Allez dans "Paramètres Google" > "Sécurité" > "Mots de passe d\'application"',
+            '3. Générez un nouveau mot de passe d\'application pour "Autre (nom personnalisé)"',
+            '4. Utilisez ce mot de passe (16 caractères) dans le champ "Mot de passe SMTP"',
+            '5. N\'utilisez jamais votre mot de passe Gmail principal'
+          ],
+          links: [
+            { text: 'Guide Google officiel', url: 'https://support.google.com/accounts/answer/185833' }
+          ]
+        };
+      case 'outlook':
+        return {
+          title: 'Configuration Outlook/Hotmail',
+          instructions: [
+            '1. Utilisez votre adresse email complète comme nom d\'utilisateur',
+            '2. Utilisez votre mot de passe habituel Outlook/Microsoft',
+            '3. Assurez-vous que l\'authentification moderne est activée',
+            '4. Le port 587 avec STARTTLS est recommandé'
+          ],
+          links: [
+            { text: 'Paramètres Outlook', url: 'https://support.microsoft.com/fr-fr/office/param%C3%A8tres-pop-imap-et-smtp-8361e398-8af4-4e97-b147-6c6c4ac95353' }
+          ]
+        };
+      case 'yahoo':
+        return {
+          title: 'Configuration Yahoo Mail',
+          instructions: [
+            '1. Activez la vérification en 2 étapes',
+            '2. Allez dans "Sécurité du compte" > "Générer et gérer les mots de passe d\'application"',
+            '3. Créez un nouveau mot de passe d\'application',
+            '4. Utilisez ce mot de passe dans la configuration SMTP'
+          ],
+          links: [
+            { text: 'Guide Yahoo', url: 'https://help.yahoo.com/kb/generate-manage-third-party-passwords-sln15241.html' }
+          ]
+        };
+      default:
+        return {
+          title: 'Configuration Serveur Personnalisé',
+          instructions: [
+            '1. Contactez votre fournisseur d\'hébergement ou administrateur réseau',
+            '2. Demandez les paramètres SMTP complets',
+            '3. Vérifiez si une authentification spéciale est requise',
+            '4. Testez la configuration avant utilisation'
+          ],
+          links: []
+        };
+    }
+  };
+
+  const saveSettings = async () => {
+    try {
+      setLoading(true);
+      await apiClient.post('/email/settings', settings);
+      showMessage('success', 'Configuration email sauvegardée avec succès');
+    } catch (error: any) {
+      console.error('Erreur sauvegarde paramètres:', error);
+      showMessage('error', error.response?.data?.error || 'Erreur lors de la sauvegarde');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const sendTestEmail = async () => {
+    try {
+      setLoading(true);
+      await apiClient.post('/email/test', testEmail);
+      showMessage('success', 'Email de test envoyé avec succès');
+      setTestEmail(prev => ({ ...prev, to: '' }));
+      loadStats(); // Actualiser les stats
+    } catch (error: any) {
+      console.error('Erreur envoi email test:', error);
+      showMessage('error', error.response?.data?.error || 'Erreur lors de l\'envoi du test');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resendEmail = async (logId: number) => {
+    try {
+      setLoading(true);
+      await apiClient.post(`/email/resend/${logId}`);
+      showMessage('success', 'Email renvoyé avec succès');
+      loadLogs(); // Actualiser les logs
+      loadStats(); // Actualiser les stats
+    } catch (error: any) {
+      console.error('Erreur renvoi email:', error);
+      showMessage('error', error.response?.data?.error || 'Erreur lors du renvoi');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Fonctions de gestion des planifications
+  const loadSchedules = async () => {
+    try {
+      const response = await apiClient.get('/email/schedules');
+      if (response.data) {
+        setSchedules(response.data);
+      }
+    } catch (error) {
+      console.error('Erreur chargement planifications:', error);
+      // Keep default schedules if API fails
+    }
+  };
+
+  const createSchedule = async (scheduleData: Omit<EmailSchedule, 'id'>) => {
+    try {
+      const response = await apiClient.post('/email/schedules', scheduleData);
+      if (response.data) {
+        setSchedules(prev => [...prev, response.data]);
+        showMessage('success', 'Planification créée avec succès');
+      }
+    } catch (error) {
+      console.error('Erreur création planification:', error);
+      // Fallback to local state creation
+      const newSchedule = {
+        ...scheduleData,
+        id: Math.max(...schedules.map(s => s.id), 0) + 1
+      };
+      setSchedules(prev => [...prev, newSchedule]);
+      showMessage('success', 'Planification créée (localement)');
+    }
+  };
+
+  const updateSchedule = async (scheduleId: number, updates: Partial<EmailSchedule>) => {
+    try {
+      const response = await apiClient.put(`/email/schedules/${scheduleId}`, updates);
+      if (response.data) {
+        setSchedules(prev => prev.map(s => s.id === scheduleId ? response.data : s));
+        showMessage('success', 'Planification mise à jour');
+      }
+    } catch (error) {
+      console.error('Erreur mise à jour planification:', error);
+      // Fallback to local state update
+      setSchedules(prev => prev.map(s => 
+        s.id === scheduleId ? { ...s, ...updates } : s
+      ));
+      showMessage('success', 'Planification mise à jour (localement)');
+    }
+  };
+
+  const deleteSchedule = async (scheduleId: number) => {
+    try {
+      await apiClient.delete(`/email/schedules/${scheduleId}`);
+      setSchedules(prev => prev.filter(s => s.id !== scheduleId));
+      showMessage('success', 'Planification supprimée');
+    } catch (error) {
+      console.error('Erreur suppression planification:', error);
+      // Fallback to local state update
+      setSchedules(prev => prev.filter(s => s.id !== scheduleId));
+      showMessage('success', 'Planification supprimée (localement)');
+    }
+  };
+
+  const toggleScheduleStatus = async (scheduleId: number) => {
+    const schedule = schedules.find(s => s.id === scheduleId);
+    if (!schedule) return;
+
+    await updateSchedule(scheduleId, { active: !schedule.active });
+  };
+
+  const getStatusBadge = (status: string) => {
+    const colors = {
+      sent: 'bg-green-100 text-green-800',
+      failed: 'bg-red-100 text-red-800',
+      pending: 'bg-yellow-100 text-yellow-800'
+    };
+    
+    const labels = {
+      sent: 'Envoyé',
+      failed: 'Échec',
+      pending: 'En attente'
+    };
+
+    return (
+      <span className={`px-2 py-1 rounded-full text-xs font-medium ${colors[status as keyof typeof colors]}`}>
+        {labels[status as keyof typeof labels]}
+      </span>
+    );
+  };
+
+  const getEmailTypeLabel = (type: string) => {
+    const labels = {
+      order_confirmation: 'Confirmation commande',
+      order_status_update: 'Mise à jour statut',
+      account_validation: 'Validation compte',
+      invoice_generated: 'Facture générée',
+      low_stock_alert: 'Alerte stock bas',
+      welcome: 'Bienvenue',
+      default: 'Autre'
+    };
+    return labels[type as keyof typeof labels] || type;
+  };
+
+  return (
+    <div className="p-6">
+      <div className="mb-6">
+        <h2 className="text-2xl font-bold text-gray-900 mb-4">📧 Gestion des Emails</h2>
+        
+        {message && (
+          <div className={`mb-4 p-4 rounded-lg ${
+            message.type === 'success' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+          }`}>
+            {message.text}
+          </div>
+        )}
+
+        {/* Onglets */}
+        <div className="border-b border-gray-200">
+          <nav className="-mb-px flex space-x-8">
+            {[
+              { id: 'settings', label: '⚙️ Configuration', icon: '⚙️' },
+              { id: 'templates', label: '📝 Templates', icon: '📝' },
+              { id: 'scheduling', label: '⏰ Planification', icon: '⏰' },
+              { id: 'test', label: '✉️ Test d\'envoi', icon: '✉️' },
+              { id: 'logs', label: '📋 Historique', icon: '📋' },
+              { id: 'stats', label: '📊 Statistiques', icon: '📊' }
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                  activeTab === tab.id
+                    ? 'border-blue-500 text-blue-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </div>
+
+      {/* Notifications */}
+      {message && (
+        <div className={`mb-6 p-4 rounded-lg border ${
+          message.type === 'success'
+            ? 'bg-green-50 border-green-200 text-green-800'
+            : 'bg-red-50 border-red-200 text-red-800'
+        }`}>
+          <div className="flex items-center">
+            <div className="flex-shrink-0">
+              {message.type === 'success' ? '✅' : '❌'}
+            </div>
+            <div className="ml-3">
+              <p className="text-sm font-medium">{message.text}</p>
+            </div>
+            <div className="ml-auto pl-3">
+              <button
+                onClick={() => setMessage(null)}
+                className="inline-flex rounded-md p-1.5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-green-50 focus:ring-green-600"
+              >
+                <span className="sr-only">Fermer</span>
+                <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Configuration */}
+      {activeTab === 'settings' && (
+        <div className="bg-white rounded-lg shadow p-6">
+          <h3 className="text-lg font-semibold mb-6">Configuration SMTP</h3>
+          
+          {/* Sélection du fournisseur */}
+          <div className="mb-8">
+            <label className="block text-sm font-medium text-gray-700 mb-3">
+              Fournisseur d'email
+            </label>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              {[
+                { value: 'gmail', label: 'Gmail', icon: '📧' },
+                { value: 'outlook', label: 'Outlook', icon: '🔷' },
+                { value: 'yahoo', label: 'Yahoo', icon: '🟣' },
+                { value: 'custom', label: 'Personnalisé', icon: '⚙️' }
+              ].map((provider) => (
+                <button
+                  key={provider.value}
+                  onClick={() => configureProvider(provider.value as any)}
+                  className={`p-4 border-2 rounded-lg text-center transition-all ${
+                    settings.provider === provider.value
+                      ? 'border-blue-500 bg-blue-50 text-blue-700'
+                      : 'border-gray-200 hover:border-gray-300'
+                  }`}
+                >
+                  <div className="text-2xl mb-1">{provider.icon}</div>
+                  <div className="text-sm font-medium">{provider.label}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Instructions spécifiques au fournisseur */}
+          {settings.provider !== 'custom' && (
+            <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+              <h4 className="font-medium text-blue-800 mb-2">
+                {getProviderInstructions().title}
+              </h4>
+              <ul className="text-sm text-blue-700 space-y-1">
+                {getProviderInstructions().instructions.map((instruction, index) => (
+                  <li key={index}>{instruction}</li>
+                ))}
+              </ul>
+              {getProviderInstructions().links.length > 0 && (
+                <div className="mt-3">
+                  {getProviderInstructions().links.map((link, index) => (
+                    <a
+                      key={index}
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-600 hover:text-blue-800 underline text-sm"
+                    >
+                      {link.text} ↗
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Serveur SMTP
+              </label>
+              <input
+                type="text"
+                value={settings.smtp_host}
+                onChange={(e) => setSettings(prev => ({ ...prev, smtp_host: e.target.value }))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="smtp.gmail.com"
+                disabled={settings.provider !== 'custom'}
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Port
+              </label>
+              <input
+                type="number"
+                value={settings.smtp_port}
+                onChange={(e) => setSettings(prev => ({ ...prev, smtp_port: parseInt(e.target.value) }))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                disabled={settings.provider !== 'custom'}
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Utilisateur SMTP
+              </label>
+              <input
+                type="email"
+                value={settings.smtp_user}
+                onChange={(e) => setSettings(prev => ({ ...prev, smtp_user: e.target.value }))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="votre-email@gmail.com"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Mot de passe SMTP
+              </label>
+              <input
+                type="password"
+                value={settings.smtp_password || ''}
+                onChange={(e) => setSettings(prev => ({ ...prev, smtp_password: e.target.value }))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="••••••••"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Email expéditeur
+              </label>
+              <input
+                type="email"
+                value={settings.from_email}
+                onChange={(e) => setSettings(prev => ({ ...prev, from_email: e.target.value }))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="noreply@larguerlesamar.com"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Nom expéditeur
+              </label>
+              <input
+                type="text"
+                value={settings.from_name}
+                onChange={(e) => setSettings(prev => ({ ...prev, from_name: e.target.value }))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+
+          <div className="mt-6">
+            <label className="flex items-center">
+              <input
+                type="checkbox"
+                checked={settings.smtp_secure}
+                onChange={(e) => setSettings(prev => ({ ...prev, smtp_secure: e.target.checked }))}
+                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span className="ml-2 text-sm text-gray-700">Connexion sécurisée (SSL/TLS)</span>
+            </label>
+          </div>
+
+          <h3 className="text-lg font-semibold mt-8 mb-4">Emails automatiques</h3>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[
+              { key: 'auto_send_order_confirmation', label: 'Confirmation de commande' },
+              { key: 'auto_send_status_updates', label: 'Mises à jour de statut' },
+              { key: 'auto_send_invoices', label: 'Envoi de factures' },
+              { key: 'auto_send_welcome', label: 'Email de bienvenue' }
+            ].map((option) => (
+              <label key={option.key} className="flex items-center">
+                <input
+                  type="checkbox"
+                  checked={settings[option.key as keyof EmailSettings] as boolean}
+                  onChange={(e) => setSettings(prev => ({ 
+                    ...prev, 
+                    [option.key]: e.target.checked 
+                  }))}
+                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span className="ml-2 text-sm text-gray-700">{option.label}</span>
+              </label>
+            ))}
+          </div>
+
+          <div className="mt-6">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Email pour alertes de stock bas
+            </label>
+            <input
+              type="email"
+              value={settings.low_stock_alert_email}
+              onChange={(e) => setSettings(prev => ({ ...prev, low_stock_alert_email: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="admin@larguerlesamar.com"
+            />
+          </div>
+
+          <div className="mt-8">
+            <div className="flex space-x-3">
+              <button
+                onClick={saveSettings}
+                disabled={loading}
+                className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+              >
+                {loading ? 'Sauvegarde...' : '💾 Sauvegarder'}
+              </button>
+              <button
+                onClick={async () => {
+                  try {
+                    setLoading(true);
+                    await apiClient.post('/email/test-connection');
+                    showMessage('success', 'Connexion SMTP réussie !');
+                  } catch (error: any) {
+                    console.error('Erreur test connexion:', error);
+                    showMessage('error', error.response?.data?.error || 'Erreur de connexion SMTP');
+                  } finally {
+                    setLoading(false);
+                  }
+                }}
+                disabled={loading}
+                className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
+              >
+                {loading ? 'Test...' : '🔗 Tester la connexion'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Templates d'emails */}
+      {activeTab === 'templates' && (
+        <div className="bg-white rounded-lg shadow p-6">
+          <div className="flex justify-between items-center mb-6">
+            <h3 className="text-lg font-semibold">Templates d'emails professionnels</h3>
+            <div className="flex space-x-3">
+              <button
+                onClick={() => {
+                  const newTemplate: Omit<EmailTemplate, 'id'> = {
+                    name: 'Nouveau template',
+                    type: 'custom',
+                    subject: 'Sujet du template',
+                    content: '<p>Contenu du template</p>',
+                    active: true
+                  };
+                  createTemplate(newTemplate);
+                }}
+                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
+              >
+                ➕ Nouveau template
+              </button>
+              <div className="relative template-menu">
+                <button
+                  onClick={() => setShowTemplateMenu(!showTemplateMenu)}
+                  className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors"
+                >
+                  📋 Templates prédéfinis ▼
+                </button>
+                {showTemplateMenu && (
+                  <div className="absolute top-full mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-10">
+                    <div className="p-2">
+                      <button
+                        onClick={() => {
+                          const welcomeTemplate: Omit<EmailTemplate, 'id'> = {
+                            name: 'Email de bienvenue professionnel',
+                            type: 'welcome',
+                            subject: 'Bienvenue dans l\'univers aquatique de Larguer les Amar ! 🐠',
+                            content: `
+                              <!DOCTYPE html>
+                              <html lang="fr">
+                              <head>
+                                <meta charset="UTF-8">
+                                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                                <title>Bienvenue chez Larguer les Amar</title>
+                              </head>
+                              <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc;">
+                                <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+
+                                  <!-- Header avec logo -->
+                                  <div style="background: linear-gradient(135deg, #1e40af 0%, #3b82f6 100%); padding: 30px 20px; text-align: center;">
+                                    <div style="width: 80px; height: 80px; margin: 0 auto 15px; background-color: rgba(255,255,255,0.2); border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+                                      <span style="font-size: 36px; color: white;">🐠</span>
+                                    </div>
+                                    <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">
+                                      Larguer les Amar
+                                    </h1>
+                                    <p style="color: rgba(255,255,255,0.9); margin: 5px 0 0; font-size: 16px;">
+                                      Votre spécialiste aquariophilie
+                                    </p>
+                                  </div>
+
+                                  <!-- Contenu principal -->
+                                  <div style="padding: 40px 30px;">
+                                    <h2 style="color: #1e40af; text-align: center; margin-bottom: 30px; font-size: 24px;">
+                                      🌊 Bienvenue dans notre monde aquatique !
+                                    </h2>
+
+                                    <p style="color: #374151; font-size: 16px; line-height: 1.6; margin-bottom: 20px;">
+                                      Bonjour <strong>{{customer_name}}</strong>,
+                                    </p>
+
+                                    <p style="color: #374151; font-size: 16px; line-height: 1.6; margin-bottom: 25px;">
+                                      Nous sommes absolument ravis de vous accueillir dans la communauté passionnée de <strong>Larguer les Amar</strong> !
+                                      Que vous soyez un aquariophile expérimenté ou que vous découvriez tout juste ce merveilleux hobby,
+                                      nous sommes là pour vous accompagner dans votre aventure aquatique.
+                                    </p>
+
+                                    <!-- Section découverte -->
+                                    <div style="background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); border-radius: 12px; padding: 25px; margin: 30px 0; border-left: 4px solid #3b82f6;">
+                                      <h3 style="color: #1e40af; margin: 0 0 15px; font-size: 18px;">🐟 Découvrez notre univers</h3>
+                                      <ul style="color: #374151; margin: 0; padding-left: 20px; line-height: 1.6;">
+                                        <li><strong>Poissons d'eau douce et marine</strong> - Sélection rigoureuse de qualité supérieure</li>
+                                        <li><strong>Accessoires et équipements</strong> - Tout pour votre aquarium</li>
+                                        <li><strong>Conseils personnalisés</strong> - Notre équipe d'experts à votre service</li>
+                                        <li><strong>Communauté active</strong> - Échangez avec d'autres passionnés</li>
+                                      </ul>
+                                    </div>
+
+                                    <!-- Call to action -->
+                                    <div style="text-align: center; margin: 40px 0;">
+                                      <a href="#" style="background: linear-gradient(135deg, #059669 0%, #10b981 100%); color: white; padding: 16px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; display: inline-block; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3); transition: all 0.3s ease;">
+                                        🏊‍♂️ Explorer notre boutique
+                                      </a>
+                                    </div>
+
+                                    <!-- Informations de contact -->
+                                    <div style="background-color: #f8fafc; border-radius: 8px; padding: 20px; margin: 30px 0; border: 1px solid #e5e7eb;">
+                                      <h4 style="color: #1e40af; margin: 0 0 15px; font-size: 16px;">📞 Besoin d'aide ?</h4>
+                                      <p style="margin: 0; color: #6b7280; font-size: 14px;">
+                                        Notre équipe est à votre disposition pour répondre à toutes vos questions.<br>
+                                        <strong>Email :</strong> contact@larguerlesamar.fr<br>
+                                        <strong>Téléphone :</strong> 01 23 45 67 89
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <!-- Footer -->
+                                  <div style="background: linear-gradient(135deg, #1f2937 0%, #374151 100%); padding: 30px; text-align: center;">
+                                    <p style="color: #9ca3af; margin: 0 0 15px; font-size: 14px;">
+                                      Cordialement,<br>
+                                      <strong style="color: #ffffff; font-size: 16px;">L'équipe Larguer les Amar</strong>
+                                    </p>
+                                    <div style="border-top: 1px solid #4b5563; padding-top: 15px; margin-top: 15px;">
+                                      <p style="color: #6b7280; margin: 0; font-size: 12px;">
+                                        Cet email vous a été envoyé car vous vous êtes inscrit sur notre site.<br>
+                                        Si vous ne souhaitez plus recevoir nos communications, vous pouvez vous désabonner.
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+                              </body>
+                              </html>
+                            `,
+                            active: true
+                          };
+                          createTemplate(welcomeTemplate);
+                          setShowTemplateMenu(false);
+                        }}
+                        className="w-full text-left px-3 py-2 hover:bg-gray-100 rounded"
+                      >
+                        🎉 Email de bienvenue professionnel
+                      </button>
+                      <button
+                        onClick={() => {
+                          const orderTemplate: Omit<EmailTemplate, 'id'> = {
+                            name: 'Confirmation de commande professionnelle',
+                            type: 'order_confirmation',
+                            subject: '🎉 Votre commande #{{order_id}} est confirmée - Larguer les Amar',
+                            content: `
+                              <!DOCTYPE html>
+                              <html lang="fr">
+                              <head>
+                                <meta charset="UTF-8">
+                                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                                <title>Confirmation de commande - Larguer les Amar</title>
+                              </head>
+                              <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc;">
+                                <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+
+                                  <!-- Header avec logo -->
+                                  <div style="background: linear-gradient(135deg, #059669 0%, #10b981 100%); padding: 30px 20px; text-align: center;">
+                                    <div style="width: 80px; height: 80px; margin: 0 auto 15px; background-color: rgba(255,255,255,0.2); border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+                                      <span style="font-size: 36px; color: white;">📦</span>
+                                    </div>
+                                    <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">
+                                      Commande Confirmée !
+                                    </h1>
+                                    <p style="color: rgba(255,255,255,0.9); margin: 5px 0 0; font-size: 16px;">
+                                      Larguer les Amar - Votre spécialiste aquariophilie
+                                    </p>
+                                  </div>
+
+                                  <!-- Contenu principal -->
+                                  <div style="padding: 40px 30px;">
+                                    <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 2px solid #10b981; border-radius: 12px; padding: 25px; margin-bottom: 30px; text-align: center;">
+                                      <div style="font-size: 48px; margin-bottom: 10px;">✅</div>
+                                      <h2 style="color: #059669; margin: 0; font-size: 24px;">
+                                        Commande #{{order_id}} confirmée !
+                                      </h2>
+                                      <p style="color: #065f46; margin: 10px 0 0; font-weight: 500;">
+                                        Merci pour votre confiance, {{customer_name}} !
+                                      </p>
+                                    </div>
+
+                                    <p style="color: #374151; font-size: 16px; line-height: 1.6; margin-bottom: 25px;">
+                                      Votre commande a été enregistrée avec succès dans notre système. Notre équipe va maintenant préparer vos merveilleux poissons et accessoires aquatiques avec le plus grand soin.
+                                    </p>
+
+                                    <!-- Détails de la commande -->
+                                    <div style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border-radius: 12px; padding: 25px; margin: 30px 0; border: 1px solid #e2e8f0;">
+                                      <h3 style="color: #1e40af; margin: 0 0 20px; font-size: 20px; display: flex; align-items: center;">
+                                        <span style="margin-right: 10px;">🛒</span>
+                                        Détails de votre commande
+                                      </h3>
+
+                                      <div style="background: white; border-radius: 8px; padding: 20px; border: 1px solid #e5e7eb;">
+                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                                          <span style="color: #6b7280; font-weight: 500;">Numéro de commande :</span>
+                                          <span style="color: #1e40af; font-weight: 700; font-size: 18px;">#{{order_id}}</span>
+                                        </div>
+                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                                          <span style="color: #6b7280; font-weight: 500;">Montant total :</span>
+                                          <span style="color: #059669; font-weight: 700; font-size: 18px;">{{order_total}}€</span>
+                                        </div>
+                                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                                          <span style="color: #6b7280; font-weight: 500;">Statut :</span>
+                                          <span style="background: #fef3c7; color: #d97706; padding: 4px 12px; border-radius: 20px; font-size: 14px; font-weight: 600;">En préparation</span>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <!-- Prochaines étapes -->
+                                    <div style="background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); border-radius: 12px; padding: 25px; margin: 30px 0; border-left: 4px solid #3b82f6;">
+                                      <h4 style="color: #1e40af; margin: 0 0 15px; font-size: 18px;">🚀 Prochaines étapes</h4>
+                                      <ul style="color: #374151; margin: 0; padding-left: 20px; line-height: 1.6;">
+                                        <li><strong>Préparation :</strong> Nous vérifions et préparons vos poissons avec soin</li>
+                                        <li><strong>Emballage :</strong> Conditionnement sécurisé pour le transport</li>
+                                        <li><strong>Expédition :</strong> Envoi rapide avec suivi en temps réel</li>
+                                        <li><strong>Livraison :</strong> Réception de vos nouveaux compagnons aquatiques</li>
+                                      </ul>
+                                    </div>
+
+                                    <!-- Call to action -->
+                                    <div style="text-align: center; margin: 40px 0;">
+                                      <a href="#" style="background: linear-gradient(135deg, #1e40af 0%, #3b82f6 100%); color: white; padding: 16px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; display: inline-block; box-shadow: 0 4px 12px rgba(30, 64, 175, 0.3); transition: all 0.3s ease;">
+                                        📋 Suivre ma commande
+                                      </a>
+                                    </div>
+
+                                    <!-- Informations de contact -->
+                                    <div style="background-color: #f8fafc; border-radius: 8px; padding: 20px; margin: 30px 0; border: 1px solid #e5e7eb;">
+                                      <h4 style="color: #1e40af; margin: 0 0 15px; font-size: 16px;">📞 Une question ?</h4>
+                                      <p style="margin: 0; color: #6b7280; font-size: 14px;">
+                                        Notre équipe aquariophile est là pour vous accompagner.<br>
+                                        <strong>Email :</strong> commandes@larguerlesamar.fr<br>
+                                        <strong>Téléphone :</strong> 01 23 45 67 89<br>
+                                        <strong>Horaires :</strong> Lundi au Samedi, 9h-19h
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <!-- Footer -->
+                                  <div style="background: linear-gradient(135deg, #1f2937 0%, #374151 100%); padding: 30px; text-align: center;">
+                                    <p style="color: #9ca3af; margin: 0 0 15px; font-size: 14px;">
+                                      Cordialement,<br>
+                                      <strong style="color: #ffffff; font-size: 16px;">L'équipe Larguer les Amar</strong>
+                                    </p>
+                                    <div style="border-top: 1px solid #4b5563; padding-top: 15px; margin-top: 15px;">
+                                      <p style="color: #6b7280; margin: 0; font-size: 12px;">
+                                        Vous recevrez automatiquement les mises à jour de votre commande par email.<br>
+                                        Cet email confirme votre commande - aucun paiement supplémentaire n'est requis.
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+                              </body>
+                              </html>
+                            `,
+                            active: true
+                          };
+                          createTemplate(orderTemplate);
+                          setShowTemplateMenu(false);
+                        }}
+                        className="w-full text-left px-3 py-2 hover:bg-gray-100 rounded"
+                      >
+                        📦 Confirmation de commande professionnelle
+                      </button>
+                      <button
+                        onClick={() => {
+                          const newsletterTemplate: Omit<EmailTemplate, 'id'> = {
+                            name: 'Newsletter professionnelle',
+                            type: 'newsletter',
+                            subject: '🌊 Nouveautés aquariophiles - Découvrez nos dernières arrivées !',
+                            content: `
+                              <!DOCTYPE html>
+                              <html lang="fr">
+                              <head>
+                                <meta charset="UTF-8">
+                                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                                <title>Newsletter Larguer les Amar</title>
+                              </head>
+                              <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc;">
+                                <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+
+                                  <!-- Header avec logo -->
+                                  <div style="background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%); padding: 30px 20px; text-align: center;">
+                                    <div style="width: 80px; height: 80px; margin: 0 auto 15px; background-color: rgba(255,255,255,0.2); border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+                                      <span style="font-size: 36px; color: white;">📰</span>
+                                    </div>
+                                    <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">
+                                      Newsletter
+                                    </h1>
+                                    <p style="color: rgba(255,255,255,0.9); margin: 5px 0 0; font-size: 16px;">
+                                      Larguer les Amar - Votre univers aquatique
+                                    </p>
+                                  </div>
+
+                                  <!-- Contenu principal -->
+                                  <div style="padding: 40px 30px;">
+                                    <div style="text-align: center; margin-bottom: 30px;">
+                                      <h2 style="color: #7c3aed; margin: 0; font-size: 24px;">
+                                        🌟 Découvrez nos dernières nouveautés !
+                                      </h2>
+                                      <p style="color: #6b7280; margin: 10px 0 0; font-size: 16px;">
+                                        Bonjour <strong>{{customer_name}}</strong>, prêt pour une plongée dans l'actualité aquariophile ?
+                                      </p>
+                                    </div>
+
+                                    <!-- Section principale -->
+                                    <div style="background: linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%); border-radius: 12px; padding: 25px; margin: 30px 0;">
+                                      <h3 style="color: #1e40af; margin: 0 0 20px; font-size: 20px; text-align: center;">
+                                        🐠 Nouveaux arrivages exceptionnels
+                                      </h3>
+
+                                      <div style="display: grid; grid-template-columns: 1fr; gap: 20px;">
+                                        <!-- Produit 1 -->
+                                        <div style="background: white; border-radius: 8px; padding: 20px; border: 1px solid #e5e7eb; display: flex; align-items: center;">
+                                          <div style="width: 60px; height: 60px; background: linear-gradient(135deg, #3b82f6 0%, #1e40af 100%); border-radius: 8px; margin-right: 15px; display: flex; align-items: center; justify-content: center;">
+                                            <span style="font-size: 24px; color: white;">🐠</span>
+                                          </div>
+                                          <div style="flex: 1;">
+                                            <h4 style="color: #1e40af; margin: 0 0 5px; font-size: 16px;">Nouveaux Discus Royal</h4>
+                                            <p style="color: #6b7280; margin: 0; font-size: 14px;">Magnifiques spécimens d'élevage allemand</p>
+                                          </div>
+                                        </div>
+
+                                        <!-- Produit 2 -->
+                                        <div style="background: white; border-radius: 8px; padding: 20px; border: 1px solid #e5e7eb; display: flex; align-items: center;">
+                                          <div style="width: 60px; height: 60px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border-radius: 8px; margin-right: 15px; display: flex; align-items: center; justify-content: center;">
+                                            <span style="font-size: 24px; color: white;">🦀</span>
+                                          </div>
+                                          <div style="flex: 1;">
+                                            <h4 style="color: #059669; margin: 0 0 5px; font-size: 16px;">Bernard l'hermite géants</h4>
+                                            <p style="color: #6b7280; margin: 0; font-size: 14px;">Parfait pour nettoyer votre aquarium récifal</p>
+                                          </div>
+                                        </div>
+
+                                        <!-- Produit 3 -->
+                                        <div style="background: white; border-radius: 8px; padding: 20px; border: 1px solid #e5e7eb; display: flex; align-items: center;">
+                                          <div style="width: 60px; height: 60px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); border-radius: 8px; margin-right: 15px; display: flex; align-items: center; justify-content: center;">
+                                            <span style="font-size: 24px; color: white;">🌱</span>
+                                          </div>
+                                          <div style="flex: 1;">
+                                            <h4 style="color: #d97706; margin: 0 0 5px; font-size: 16px;">Plantes aquatiques premium</h4>
+                                            <p style="color: #6b7280; margin: 0; font-size: 14px;">Collection complète pour aquascaping</p>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <!-- Promotions -->
+                                    <div style="background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border-radius: 12px; padding: 25px; margin: 30px 0; border: 2px solid #f59e0b;">
+                                      <h3 style="color: #d97706; margin: 0 0 15px; font-size: 20px; text-align: center;">
+                                        🔥 Offres spéciales de la semaine
+                                      </h3>
+                                      <ul style="color: #92400e; margin: 0; padding-left: 20px; line-height: 1.6;">
+                                        <li><strong>-20%</strong> sur tous les filtres à eau douce</li>
+                                        <li><strong>Livraison offerte</strong> dès 50€ d'achat</li>
+                                        <li><strong>Kit découverte</strong> aquariophilie à prix réduit</li>
+                                      </ul>
+                                    </div>
+
+                                    <!-- Conseils -->
+                                    <div style="background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); border-radius: 12px; padding: 25px; margin: 30px 0; border-left: 4px solid #10b981;">
+                                      <h4 style="color: #059669; margin: 0 0 15px; font-size: 18px;">💡 Conseil du mois</h4>
+                                      <p style="color: #065f46; margin: 0; line-height: 1.6;">
+                                        <strong>La température idéale :</strong> Pour vos poissons tropicaux, maintenez une température
+                                        stable entre 24°C et 26°C. Utilisez un thermomètre fiable et un chauffage adapté à la taille de votre aquarium.
+                                      </p>
+                                    </div>
+
+                                    <!-- Call to action -->
+                                    <div style="text-align: center; margin: 40px 0;">
+                                      <a href="#" style="background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%); color: white; padding: 16px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; display: inline-block; box-shadow: 0 4px 12px rgba(124, 58, 237, 0.3); transition: all 0.3s ease;">
+                                        🛍️ Découvrir toutes nos nouveautés
+                                      </a>
+                                    </div>
+
+                                    <!-- Témoignage -->
+                                    <div style="background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); border-radius: 12px; padding: 25px; margin: 30px 0; text-align: center; border: 1px solid #bae6fd;">
+                                      <div style="font-size: 36px; margin-bottom: 10px;">💬</div>
+                                      <blockquote style="color: #1e40af; font-style: italic; margin: 0; font-size: 16px;">
+                                        "Larguer les Amar m'a permis de créer l'aquarium de mes rêves !
+                                        Leur expertise et leurs conseils sont exceptionnels."
+                                      </blockquote>
+                                      <cite style="color: #6b7280; font-size: 14px; margin-top: 10px; display: block;">
+                                        - Marie D., cliente fidèle depuis 2 ans
+                                      </cite>
+                                    </div>
+
+                                    <!-- Informations de contact -->
+                                    <div style="background-color: #f8fafc; border-radius: 8px; padding: 20px; margin: 30px 0; border: 1px solid #e5e7eb;">
+                                      <h4 style="color: #7c3aed; margin: 0 0 15px; font-size: 16px;">📞 Restons en contact</h4>
+                                      <p style="margin: 0; color: #6b7280; font-size: 14px;">
+                                        Suivez-nous pour ne rien manquer de l'actualité aquariophile !<br>
+                                        <strong>Email :</strong> newsletter@larguerlesamar.fr<br>
+                                        <strong>Instagram :</strong> @larguerlesamar<br>
+                                        <strong>Facebook :</strong> Larguer les Amar Aquariophilie
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <!-- Footer -->
+                                  <div style="background: linear-gradient(135deg, #1f2937 0%, #374151 100%); padding: 30px; text-align: center;">
+                                    <p style="color: #9ca3af; margin: 0 0 15px; font-size: 14px;">
+                                      Cordialement,<br>
+                                      <strong style="color: #ffffff; font-size: 16px;">L'équipe Larguer les Amar</strong>
+                                    </p>
+                                    <div style="border-top: 1px solid #4b5563; padding-top: 15px; margin-top: 15px;">
+                                      <p style="color: #6b7280; margin: 0; font-size: 12px;">
+                                        Vous recevez cette newsletter car vous êtes inscrit à notre liste.<br>
+                                        <a href="#" style="color: #a855f7; text-decoration: none;">Se désabonner</a> •
+                                        <a href="#" style="color: #a855f7; text-decoration: none;">Modifier mes préférences</a>
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+                              </body>
+                              </html>
+                            `,
+                            active: true
+                          };
+                          createTemplate(newsletterTemplate);
+                          setShowTemplateMenu(false);
+                        }}
+                        className="w-full text-left px-3 py-2 hover:bg-gray-100 rounded"
+                      >
+                        📰 Newsletter professionnelle
+                      </button>
+                      <button
+                        onClick={() => {
+                          const abandonedCartTemplate: Omit<EmailTemplate, 'id'> = {
+                            name: 'Panier abandonné',
+                            type: 'custom',
+                            subject: '🛒 Votre aquarium vous attend - Complétez votre commande !',
+                            content: `
+                              <!DOCTYPE html>
+                              <html lang="fr">
+                              <head>
+                                <meta charset="UTF-8">
+                                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                                <title>Panier abandonné - Larguer les Amar</title>
+                              </head>
+                              <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc;">
+                                <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+
+                                  <!-- Header avec logo -->
+                                  <div style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); padding: 30px 20px; text-align: center;">
+                                    <div style="width: 80px; height: 80px; margin: 0 auto 15px; background-color: rgba(255,255,255,0.2); border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+                                      <span style="font-size: 36px; color: white;">🛒</span>
+                                    </div>
+                                    <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">
+                                      Panier Abandonné
+                                    </h1>
+                                    <p style="color: rgba(255,255,255,0.9); margin: 5px 0 0; font-size: 16px;">
+                                      Larguer les Amar - Vos poissons vous attendent !
+                                    </p>
+                                  </div>
+
+                                  <!-- Contenu principal -->
+                                  <div style="padding: 40px 30px;">
+                                    <h2 style="color: #d97706; text-align: center; margin-bottom: 30px; font-size: 24px;">
+                                      🐠 Vos futurs compagnons aquatiques vous attendent !
+                                    </h2>
+
+                                    <p style="color: #374151; font-size: 16px; line-height: 1.6; margin-bottom: 20px;">
+                                      Bonjour <strong>{{customer_name}}</strong>,
+                                    </p>
+
+                                    <p style="color: #374151; font-size: 16px; line-height: 1.6; margin-bottom: 25px;">
+                                      Nous avons remarqué que vous avez commencé à composer votre aquarium de rêve sur notre site,
+                                      mais il semble que vous n'ayez pas finalisé votre commande. C'est dommage, vos poissons
+                                      n'attendent que vous !
+                                    </p>
+
+                                    <!-- Rappel du panier -->
+                                    <div style="background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border-radius: 12px; padding: 25px; margin: 30px 0; border: 2px solid #f59e0b;">
+                                      <h3 style="color: #d97706; margin: 0 0 15px; font-size: 18px;">🛍️ Votre panier vous attend</h3>
+                                      <p style="color: #92400e; margin: 0; line-height: 1.6;">
+                                        <strong>Articles sélectionnés :</strong> Poissons tropicaux, accessoires d'aquarium<br>
+                                        <strong>Montant estimé :</strong> {{order_total}}€<br>
+                                        <strong>Économies potentielles :</strong> Livraison offerte dès 50€
+                                      </p>
+                                    </div>
+
+                                    <!-- Avantages -->
+                                    <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border-radius: 12px; padding: 25px; margin: 30px 0; border-left: 4px solid #10b981;">
+                                      <h4 style="color: #059669; margin: 0 0 15px; font-size: 18px;">🎁 Avantages exclusifs pour vous</h4>
+                                      <ul style="color: #065f46; margin: 0; padding-left: 20px; line-height: 1.6;">
+                                        <li><strong>Livraison offerte</strong> sur votre première commande</li>
+                                        <li><strong>Conseils gratuits</strong> par téléphone avec nos experts</li>
+                                        <li><strong>Garantie satisfaction</strong> 30 jours sur tous nos poissons</li>
+                                        <li><strong>Code promo -10%</strong> sur vos prochains achats</li>
+                                      </ul>
+                                    </div>
+
+                                    <!-- Call to action -->
+                                    <div style="text-align: center; margin: 40px 0;">
+                                      <a href="#" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white; padding: 16px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; display: inline-block; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3); transition: all 0.3s ease;">
+                                        🛒 Finaliser ma commande
+                                      </a>
+                                    </div>
+
+                                    <p style="color: #6b7280; font-size: 14px; text-align: center; margin: 20px 0;">
+                                      Ce lien est valable 7 jours. Après ce délai, votre panier sera vidé automatiquement.
+                                    </p>
+                                  </div>
+
+                                  <!-- Footer -->
+                                  <div style="background: linear-gradient(135deg, #1f2937 0%, #374151 100%); padding: 30px; text-align: center;">
+                                    <p style="color: #9ca3af; margin: 0 0 15px; font-size: 14px;">
+                                      Cordialement,<br>
+                                      <strong style="color: #ffffff; font-size: 16px;">L'équipe Larguer les Amar</strong>
+                                    </p>
+                                    <div style="border-top: 1px solid #4b5563; padding-top: 15px; margin-top: 15px;">
+                                      <p style="color: #6b7280; margin: 0; font-size: 12px;">
+                                        Vous recevez cet email car vous avez un panier en cours sur notre site.<br>
+                                        Plus d'emails de relance : <a href="#" style="color: #f59e0b; text-decoration: none;">se désabonner</a>
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+                              </body>
+                              </html>
+                            `,
+                            active: true
+                          };
+                          createTemplate(abandonedCartTemplate);
+                          setShowTemplateMenu(false);
+                        }}
+                        className="w-full text-left px-3 py-2 hover:bg-gray-100 rounded"
+                      >
+                        🛒 Panier abandonné
+                      </button>
+                      <button
+                        onClick={() => {
+                          const birthdayTemplate: Omit<EmailTemplate, 'id'> = {
+                            name: 'Anniversaire client',
+                            type: 'custom',
+                            subject: '🎂 Joyeux anniversaire {{customer_name}} - Cadeau spécial aquariophile !',
+                            content: `
+                              <!DOCTYPE html>
+                              <html lang="fr">
+                              <head>
+                                <meta charset="UTF-8">
+                                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                                <title>Joyeux anniversaire - Larguer les Amar</title>
+                              </head>
+                              <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc;">
+                                <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+
+                                  <!-- Header avec logo -->
+                                  <div style="background: linear-gradient(135deg, #ec4899 0%, #f97316 100%); padding: 30px 20px; text-align: center;">
+                                    <div style="width: 80px; height: 80px; margin: 0 auto 15px; background-color: rgba(255,255,255,0.2); border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+                                      <span style="font-size: 36px; color: white;">🎂</span>
+                                    </div>
+                                    <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">
+                                      Joyeux Anniversaire !
+                                    </h1>
+                                    <p style="color: rgba(255,255,255,0.9); margin: 5px 0 0; font-size: 16px;">
+                                      Larguer les Amar - Un an de plus avec nous !
+                                    </p>
+                                  </div>
+
+                                  <!-- Contenu principal -->
+                                  <div style="padding: 40px 30px;">
+                                    <div style="text-align: center; margin-bottom: 30px;">
+                                      <div style="font-size: 64px; margin-bottom: 20px;">🎉</div>
+                                      <h2 style="color: #ec4899; margin: 0; font-size: 28px;">
+                                        {{customer_name}}, joyeux anniversaire !
+                                      </h2>
+                                      <p style="color: #6b7280; margin: 10px 0 0; font-size: 16px;">
+                                        Aujourd'hui, c'est votre jour spécial !
+                                      </p>
+                                    </div>
+
+                                    <p style="color: #374151; font-size: 16px; line-height: 1.6; margin-bottom: 25px;">
+                                      Depuis un an, vous faites partie de notre grande famille aquariophile. Pour célébrer
+                                      cet anniversaire avec vous, nous avons préparé une surprise très spéciale !
+                                    </p>
+
+                                    <!-- Cadeau spécial -->
+                                    <div style="background: linear-gradient(135deg, #fef7ff 0%, #fce7f3 100%); border-radius: 12px; padding: 25px; margin: 30px 0; border: 2px solid #ec4899;">
+                                      <h3 style="color: #ec4899; margin: 0 0 15px; font-size: 20px; text-align: center;">
+                                        🎁 Votre cadeau d'anniversaire exclusif
+                                      </h3>
+                                      <div style="background: white; border-radius: 8px; padding: 20px; text-align: center;">
+                                        <div style="font-size: 48px; margin-bottom: 10px;">🎊</div>
+                                        <h4 style="color: #ec4899; margin: 0 0 10px; font-size: 18px;">-25% sur toute la boutique</h4>
+                                        <p style="color: #6b7280; margin: 0; font-size: 14px;">
+                                          Code promo : <strong style="color: #ec4899;">ANNIVERSAIRE2025</strong><br>
+                                          Valable 7 jours • Non cumulable avec autres promotions
+                                        </p>
+                                      </div>
+                                    </div>
+
+                                    <!-- Suggestions personnalisées -->
+                                    <div style="background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); border-radius: 12px; padding: 25px; margin: 30px 0; border-left: 4px solid #3b82f6;">
+                                      <h4 style="color: #1e40af; margin: 0 0 15px; font-size: 18px;">💝 Nos suggestions pour vous</h4>
+                                      <div style="display: grid; grid-template-columns: 1fr; gap: 15px;">
+                                        <div style="background: white; border-radius: 8px; padding: 15px; display: flex; align-items: center;">
+                                          <span style="font-size: 24px; margin-right: 15px;">🐠</span>
+                                          <div>
+                                            <strong>Nouveaux Discus</strong><br>
+                                            <small>Parfaits pour agrandir votre collection</small>
+                                          </div>
+                                        </div>
+                                        <div style="background: white; border-radius: 8px; padding: 15px; display: flex; align-items: center;">
+                                          <span style="font-size: 24px; margin-right: 15px;">🌱</span>
+                                          <div>
+                                            <strong>Plantes aquatiques</strong><br>
+                                            <small>Pour embellir votre aquarium</small>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <!-- Call to action -->
+                                    <div style="text-align: center; margin: 40px 0;">
+                                      <a href="#" style="background: linear-gradient(135deg, #ec4899 0%, #f97316 100%); color: white; padding: 16px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; display: inline-block; box-shadow: 0 4px 12px rgba(236, 72, 153, 0.3); transition: all 0.3s ease;">
+                                        🎁 Utiliser mon cadeau d'anniversaire
+                                      </a>
+                                    </div>
+
+                                    <!-- Message personnel -->
+                                    <div style="background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border-radius: 12px; padding: 25px; margin: 30px 0; text-align: center; border: 1px solid #f59e0b;">
+                                      <h4 style="color: #d97706; margin: 0 0 15px; font-size: 18px;">💌 Un petit mot de l'équipe</h4>
+                                      <p style="color: #92400e; margin: 0; font-style: italic; line-height: 1.6;">
+                                        "Cher {{customer_name}}, merci d'avoir choisi Larguer les Amar pour votre passion aquariophile.
+                                        Nous espérons que cette année vous apportera autant de joie que celle passée avec nous !"
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <!-- Footer -->
+                                  <div style="background: linear-gradient(135deg, #1f2937 0%, #374151 100%); padding: 30px; text-align: center;">
+                                    <p style="color: #9ca3af; margin: 0 0 15px; font-size: 14px;">
+                                      Cordialement,<br>
+                                      <strong style="color: #ffffff; font-size: 16px;">Toute l'équipe Larguer les Amar</strong>
+                                    </p>
+                                    <div style="border-top: 1px solid #4b5563; padding-top: 15px; margin-top: 15px;">
+                                      <p style="color: #6b7280; margin: 0; font-size: 12px;">
+                                        Cet email spécial anniversaire vous est offert par Larguer les Amar.<br>
+                                        À l'année prochaine pour de nouvelles aventures aquatiques !
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+                              </body>
+                              </html>
+                            `,
+                            active: true
+                          };
+                          createTemplate(birthdayTemplate);
+                          setShowTemplateMenu(false);
+                        }}
+                        className="w-full text-left px-3 py-2 hover:bg-gray-100 rounded"
+                      >
+                        🎂 Anniversaire client
+                      </button>
+                      <button
+                        onClick={() => {
+                          const restockTemplate: Omit<EmailTemplate, 'id'> = {
+                            name: 'Réapprovisionnement stock',
+                            type: 'custom',
+                            subject: '🎉 De retour en stock - Les {{product_name}} que vous attendiez !',
+                            content: `
+                              <!DOCTYPE html>
+                              <html lang="fr">
+                              <head>
+                                <meta charset="UTF-8">
+                                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                                <title>Retour en stock - Larguer les Amar</title>
+                              </head>
+                              <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc;">
+                                <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+
+                                  <!-- Header avec logo -->
+                                  <div style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 30px 20px; text-align: center;">
+                                    <div style="width: 80px; height: 80px; margin: 0 auto 15px; background-color: rgba(255,255,255,0.2); border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+                                      <span style="font-size: 36px; color: white;">📦</span>
+                                    </div>
+                                    <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">
+                                      Retour en Stock !
+                                    </h1>
+                                    <p style="color: rgba(255,255,255,0.9); margin: 5px 0 0; font-size: 16px;">
+                                      Larguer les Amar - Nouveaux arrivages
+                                    </p>
+                                  </div>
+
+                                  <!-- Contenu principal -->
+                                  <div style="padding: 40px 30px;">
+                                    <div style="text-align: center; margin-bottom: 30px;">
+                                      <div style="font-size: 64px; margin-bottom: 20px;">🎉</div>
+                                      <h2 style="color: #059669; margin: 0; font-size: 24px;">
+                                        De retour en stock !
+                                      </h2>
+                                      <p style="color: #6b7280; margin: 10px 0 0; font-size: 16px;">
+                                        Les articles que vous attendiez sont disponibles
+                                      </p>
+                                    </div>
+
+                                    <p style="color: #374151; font-size: 16px; line-height: 1.6; margin-bottom: 20px;">
+                                      Bonjour <strong>{{customer_name}}</strong>,
+                                    </p>
+
+                                    <p style="color: #374151; font-size: 16px; line-height: 1.6; margin-bottom: 25px;">
+                                      Excellente nouvelle ! Les produits que vous aviez ajoutés à votre liste d'envies
+                                      ou que vous nous avez demandés sont de retour en stock. Ne manquez pas cette occasion !
+                                    </p>
+
+                                    <!-- Produits disponibles -->
+                                    <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border-radius: 12px; padding: 25px; margin: 30px 0; border: 2px solid #10b981;">
+                                      <h3 style="color: #059669; margin: 0 0 20px; font-size: 20px; text-align: center;">
+                                        🐠 Produits disponibles maintenant
+                                      </h3>
+
+                                      <div style="space-y: 15px;">
+                                        <!-- Produit 1 -->
+                                        <div style="background: white; border-radius: 8px; padding: 20px; border: 1px solid #e5e7eb; display: flex; align-items: center;">
+                                          <div style="width: 60px; height: 60px; background: linear-gradient(135deg, #3b82f6 0%, #1e40af 100%); border-radius: 8px; margin-right: 15px; display: flex; align-items: center; justify-content: center;">
+                                            <span style="font-size: 24px; color: white;">🐠</span>
+                                          </div>
+                                          <div style="flex: 1;">
+                                            <h4 style="color: #1e40af; margin: 0 0 5px; font-size: 16px;">Discus Royal - Lot de 3</h4>
+                                            <p style="color: #6b7280; margin: 0; font-size: 14px;">Superbes spécimens • 8-10cm • Parfait état</p>
+                                            <p style="color: #059669; margin: 5px 0 0; font-weight: 600;">89,90€</p>
+                                          </div>
+                                          <div style="background: #10b981; color: white; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: 600;">
+                                            EN STOCK
+                                          </div>
+                                        </div>
+
+                                        <!-- Produit 2 -->
+                                        <div style="background: white; border-radius: 8px; padding: 20px; border: 1px solid #e5e7eb; display: flex; align-items: center;">
+                                          <div style="width: 60px; height: 60px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); border-radius: 8px; margin-right: 15px; display: flex; align-items: center; justify-content: center;">
+                                            <span style="font-size: 24px; color: white;">🌱</span>
+                                          </div>
+                                          <div style="flex: 1;">
+                                            <h4 style="color: #d97706; margin: 0 0 5px; font-size: 16px;">Plantes Anubias Nana</h4>
+                                            <p style="color: #6b7280; margin: 0; font-size: 14px;">Faciles d'entretien • Idéales débutants</p>
+                                            <p style="color: #059669; margin: 5px 0 0; font-weight: 600;">24,50€</p>
+                                          </div>
+                                          <div style="background: #10b981; color: white; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: 600;">
+                                            EN STOCK
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <!-- Offre limitée -->
+                                    <div style="background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border-radius: 12px; padding: 25px; margin: 30px 0; border: 2px solid #f59e0b;">
+                                      <h4 style="color: #d97706; margin: 0 0 15px; font-size: 18px; text-align: center;">
+                                        ⏰ Offre limitée - 48h seulement !
+                                      </h4>
+                                      <ul style="color: #92400e; margin: 0; padding-left: 20px; line-height: 1.6;">
+                                        <li><strong>Livraison express gratuite</strong> sous 24h</li>
+                                        <li><strong>Conseils téléphoniques gratuits</strong> avec nos experts</li>
+                                        <li><strong>Garantie fraîcheur</strong> 15 jours sur tous les poissons</li>
+                                      </ul>
+                                    </div>
+
+                                    <!-- Call to action -->
+                                    <div style="text-align: center; margin: 40px 0;">
+                                      <a href="#" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; padding: 16px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; display: inline-block; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3); transition: all 0.3s ease;">
+                                        🛍️ Commander maintenant
+                                      </a>
+                                    </div>
+
+                                    <p style="color: #6b7280; font-size: 14px; text-align: center; margin: 20px 0;">
+                                      Stock limité - Premier arrivé, premier servi !
+                                    </p>
+
+                                    <!-- Informations de contact -->
+                                    <div style="background-color: #f8fafc; border-radius: 8px; padding: 20px; margin: 30px 0; border: 1px solid #e5e7eb;">
+                                      <h4 style="color: #059669; margin: 0 0 15px; font-size: 16px;">📞 Besoin d'informations ?</h4>
+                                      <p style="margin: 0; color: #6b7280; font-size: 14px;">
+                                        Nos experts sont là pour vous conseiller sur vos achats.<br>
+                                        <strong>Email :</strong> stock@larguerlesamar.fr<br>
+                                        <strong>Téléphone :</strong> 01 23 45 67 89<br>
+                                        <strong>Horaires :</strong> Lundi au Samedi, 9h-19h
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <!-- Footer -->
+                                  <div style="background: linear-gradient(135deg, #1f2937 0%, #374151 100%); padding: 30px; text-align: center;">
+                                    <p style="color: #9ca3af; margin: 0 0 15px; font-size: 14px;">
+                                      Cordialement,<br>
+                                      <strong style="color: #ffffff; font-size: 16px;">L'équipe Larguer les Amar</strong>
+                                    </p>
+                                    <div style="border-top: 1px solid #4b5563; padding-top: 15px; margin-top: 15px;">
+                                      <p style="color: #6b7280; margin: 0; font-size: 12px;">
+                                        Vous recevez cet email car vous êtes inscrit à nos notifications de stock.<br>
+                                        <a href="#" style="color: #10b981; text-decoration: none;">Gérer mes notifications</a>
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+                              </body>
+                              </html>
+                            `,
+                            active: true
+                          };
+                          createTemplate(restockTemplate);
+                          setShowTemplateMenu(false);
+                        }}
+                        className="w-full text-left px-3 py-2 hover:bg-gray-100 rounded"
+                      >
+                        📦 Réapprovisionnement stock
+                      </button>
+                    </div>
+                  </div>
+
+          <div className="space-y-4">
+            {templates.map((template) => (
+              <div key={template.id} className="p-4 border border-gray-200 rounded-lg hover:border-blue-300 transition-colors">
+                <div className="flex justify-between items-start">
+                  <div className="flex-1">
+                    <div className="flex items-center space-x-3 mb-2">
+                      <h4 className="font-medium text-gray-900">{template.name}</h4>
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                        template.active
+                          ? 'bg-green-100 text-green-800'
+                          : 'bg-gray-100 text-gray-800'
+                      }`}>
+                        {template.active ? '✅ Actif' : '⏸️ Inactif'}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-500 mb-2">{template.subject}</p>
+                    <p className="text-xs text-gray-400">
+                      Type: {template.type} • ID: {template.id}
+                    </p>
+                  </div>
+                  <div className="flex space-x-2 ml-4">
+                    <button
+                      onClick={() => toggleTemplateStatus(template.id)}
+                      className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
+                        template.active
+                          ? 'bg-yellow-100 text-yellow-800 hover:bg-yellow-200'
+                          : 'bg-green-100 text-green-800 hover:bg-green-200'
+                      }`}
+                    >
+                      {template.active ? 'Désactiver' : 'Activer'}
+                    </button>
+                    <button
+                      onClick={() => setEditingTemplate(template)}
+                      className="px-3 py-1 rounded text-xs font-medium bg-blue-100 text-blue-800 hover:bg-blue-200 transition-colors"
+                    >
+                      ✏️ Modifier
+                    </button>
+                    <button
+                      onClick={() => {
+                        const duplicatedTemplate: Omit<EmailTemplate, 'id'> = {
+                          name: `${template.name} (copie)`,
+                          type: template.type,
+                          subject: template.subject,
+                          content: template.content,
+                          active: false // Désactivé par défaut pour éviter les conflits
+                        };
+                        createTemplate(duplicatedTemplate);
+                      }}
+                      className="px-3 py-1 rounded text-xs font-medium bg-indigo-100 text-indigo-800 hover:bg-indigo-200 transition-colors"
+                    >
+                      📋 Dupliquer
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (window.confirm(`Êtes-vous sûr de vouloir supprimer le template "${template.name}" ?`)) {
+                          deleteTemplate(template.id);
+                        }
+                      }}
+                      className="px-3 py-1 rounded text-xs font-medium bg-red-100 text-red-800 hover:bg-red-200 transition-colors"
+                    >
+                      🗑️ Supprimer
+                    </button>
+                  </div>
+                </div>
+
+                {/* Template Preview */}
+                <div className="mt-4 p-3 bg-gray-50 rounded border text-xs">
+                  <div className="font-medium text-gray-700 mb-1">Aperçu du contenu:</div>
+                  <div
+                    className="text-gray-600 max-h-20 overflow-hidden"
+                    dangerouslySetInnerHTML={{
+                      __html: template.content.length > 200
+                        ? template.content.substring(0, 200) + '...'
+                        : template.content
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {templates.length === 0 && (
+            <div className="text-center py-12">
+              <div className="text-6xl mb-4">📧</div>
+              <h4 className="text-lg font-medium text-gray-900 mb-2">Aucun template trouvé</h4>
+              <p className="text-gray-500 mb-4">Créez votre premier template d'email professionnel</p>
+              <button
+                onClick={() => {
+                  const newTemplate: Omit<EmailTemplate, 'id'> = {
+                    name: 'Premier template',
+                    type: 'welcome',
+                    subject: 'Bienvenue !',
+                    content: '<p>Contenu de bienvenue personnalisable</p>',
+                    active: true
+                  };
+                  createTemplate(newTemplate);
+                }}
+                className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition-colors"
+              >
+                Créer le premier template
+              </button>
+            </div>
+          )}
+
+          {/* Template Statistics */}
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="bg-blue-50 p-4 rounded-lg">
+              <div className="text-2xl font-bold text-blue-600">{templates.length}</div>
+              <div className="text-sm text-blue-800">Templates créés</div>
+            </div>
+            <div className="bg-green-50 p-4 rounded-lg">
+              <div className="text-2xl font-bold text-green-600">
+                {templates.filter(t => t.active).length}
+              </div>
+              <div className="text-sm text-green-800">Templates actifs</div>
+            </div>
+            <div className="bg-purple-50 p-4 rounded-lg">
+              <div className="text-2xl font-bold text-purple-600">
+                {templates.filter(t => t.type !== 'custom').length}
+              </div>
+              <div className="text-sm text-purple-800">Templates prédéfinis</div>
+            </div>
+          </div>
+
+          {/* Variables d'aide */}
+          <div className="mt-8 bg-blue-50 border border-blue-200 rounded-lg p-6">
+            <h4 className="text-lg font-semibold text-blue-900 mb-4">📝 Variables disponibles</h4>
+            <p className="text-blue-800 mb-4">
+              Utilisez ces variables dans vos templates pour personnaliser automatiquement le contenu :
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+              <div>
+                <h5 className="font-medium text-blue-900 mb-2">Variables client</h5>
+                <ul className="space-y-1 text-blue-700">
+                  <li><code className="bg-blue-100 px-1 rounded">{'{customer_name}'}</code> - Nom du client</li>
+                  <li><code className="bg-blue-100 px-1 rounded">{'{customer_email}'}</code> - Email du client</li>
+                  <li><code className="bg-blue-100 px-1 rounded">{'{shipping_address}'}</code> - Adresse de livraison</li>
+                </ul>
+              </div>
+              <div>
+                <h5 className="font-medium text-blue-900 mb-2">Variables commande</h5>
+                <ul className="space-y-1 text-blue-700">
+                  <li><code className="bg-blue-100 px-1 rounded">{'{order_number}'}</code> - Numéro de commande</li>
+                  <li><code className="bg-blue-100 px-1 rounded">{'{order_date}'}</code> - Date de commande</li>
+                  <li><code className="bg-blue-100 px-1 rounded">{'{order_total}'}</code> - Montant total</li>
+                  <li><code className="bg-blue-100 px-1 rounded">{'{order_items}'}</code> - Articles commandés</li>
+                </ul>
+              </div>
+              <div>
+                <h5 className="font-medium text-blue-900 mb-2">Variables statut</h5>
+                <ul className="space-y-1 text-blue-700">
+                  <li><code className="bg-blue-100 px-1 rounded">{'{status_text}'}</code> - Texte du statut</li>
+                  <li><code className="bg-blue-100 px-1 rounded">{'{status_color}'}</code> - Couleur du statut</li>
+                  <li><code className="bg-blue-100 px-1 rounded">{'{status_icon}'}</code> - Icône du statut</li>
+                  <li><code className="bg-blue-100 px-1 rounded">{'{next_steps}'}</code> - Prochaines étapes</li>
+                </ul>
+              </div>
+              <div>
+                <h5 className="font-medium text-blue-900 mb-2">Liens et URLs</h5>
+                <ul className="space-y-1 text-blue-700">
+                  <li><code className="bg-blue-100 px-1 rounded">{'{store_url}'}</code> - URL de la boutique</li>
+                  <li><code className="bg-blue-100 px-1 rounded">{'{payment_url}'}</code> - URL de paiement</li>
+                  <li><code className="bg-blue-100 px-1 rounded">{'{tracking_info}'}</code> - Info de suivi</li>
+                  <li><code className="bg-blue-100 px-1 rounded">{'{unsubscribe_url}'}</code> - Lien de désabonnement</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Planification d'emails */}
+      {activeTab === 'scheduling' && (
+        <div className="bg-white rounded-lg shadow p-6">
+          <div className="flex justify-between items-center mb-6">
+            <h3 className="text-lg font-semibold">Planification d'emails automatiques</h3>
+            <button
+              onClick={() => {
+                const newSchedule: Omit<EmailSchedule, 'id'> = {
+                  name: 'Nouvelle planification',
+                  template_id: 1,
+                  recipient_type: 'all_customers',
+                  recipients: [],
+                  schedule_type: 'weekly',
+                  schedule_time: '09:00',
+                  active: true
+                };
+                createSchedule(newSchedule);
+              }}
+              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              ➕ Nouvelle planification
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            {schedules.map((schedule) => {
+              const template = templates.find(t => t.id === schedule.template_id);
+              return (
+                <div key={schedule.id} className="p-6 border border-gray-200 rounded-lg hover:border-blue-300 transition-colors">
+                  <div className="flex justify-between items-start mb-4">
+                    <div className="flex-1">
+                      <div className="flex items-center space-x-3 mb-2">
+                        <h4 className="font-medium text-gray-900">{schedule.name}</h4>
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                          schedule.active
+                            ? 'bg-green-100 text-green-800'
+                            : 'bg-gray-100 text-gray-800'
+                        }`}>
+                          {schedule.active ? '✅ Actif' : '⏸️ Inactif'}
+                        </span>
+                      </div>
+                      <p className="text-sm text-gray-500 mb-2">
+                        Template: {template?.name || 'Template inconnu'} •
+                        Type: {schedule.schedule_type === 'immediate' ? 'Immédiat' :
+                               schedule.schedule_type === 'daily' ? 'Quotidien' :
+                               schedule.schedule_type === 'weekly' ? 'Hebdomadaire' : 'Mensuel'}
+                        {schedule.schedule_time && ` • ${schedule.schedule_time}`}
+                      </p>
+                      <p className="text-xs text-gray-400">
+                        Destinataires: {
+                          schedule.recipient_type === 'all_customers' ? 'Tous les clients' :
+                          schedule.recipient_type === 'new_customers' ? 'Nouveaux clients' :
+                          schedule.recipient_type === 'inactive_customers' ? 'Clients inactifs' :
+                          'Liste spécifique'
+                        }
+                      </p>
+                    </div>
+                    <div className="flex space-x-2 ml-4">
+                      <button
+                        onClick={() => toggleScheduleStatus(schedule.id)}
+                        className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
+                          schedule.active
+                            ? 'bg-yellow-100 text-yellow-800 hover:bg-yellow-200'
+                            : 'bg-green-100 text-green-800 hover:bg-green-200'
+                        }`}
+                      >
+                        {schedule.active ? 'Désactiver' : 'Activer'}
+                      </button>
+                      <button
+                        onClick={() => setEditingSchedule(schedule)}
+                        className="px-3 py-1 rounded text-xs font-medium bg-blue-100 text-blue-800 hover:bg-blue-200 transition-colors"
+                      >
+                        ✏️ Modifier
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (window.confirm(`Êtes-vous sûr de vouloir supprimer la planification "${schedule.name}" ?`)) {
+                            deleteSchedule(schedule.id);
+                          }
+                        }}
+                        className="px-3 py-1 rounded text-xs font-medium bg-red-100 text-red-800 hover:bg-red-200 transition-colors"
+                      >
+                        🗑️ Supprimer
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Informations de planification */}
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm bg-gray-50 p-4 rounded">
+                    <div>
+                      <span className="text-gray-500">Dernier envoi:</span>
+                      <div className="font-medium">
+                        {schedule.last_sent
+                          ? new Date(schedule.last_sent).toLocaleDateString('fr-FR')
+                          : 'Jamais'
+                        }
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-gray-500">Prochain envoi:</span>
+                      <div className="font-medium">
+                        {schedule.next_send
+                          ? new Date(schedule.next_send).toLocaleDateString('fr-FR')
+                          : 'Non planifié'
+                        }
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-gray-500">Statut:</span>
+                      <div className="font-medium">
+                        {schedule.active ? 'Actif' : 'Inactif'}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-gray-500">ID:</span>
+                      <div className="font-medium">{schedule.id}</div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {schedules.length === 0 && (
+            <div className="text-center py-12">
+              <div className="text-6xl mb-4">📅</div>
+              <h4 className="text-lg font-medium text-gray-900 mb-2">Aucune planification</h4>
+              <p className="text-gray-500 mb-4">Créez votre première planification d'emails automatiques</p>
+              <button
+                onClick={() => {
+                  const newSchedule: Omit<EmailSchedule, 'id'> = {
+                    name: 'Newsletter hebdomadaire',
+                    template_id: 4,
+                    recipient_type: 'all_customers',
+                    recipients: [],
+                    schedule_type: 'weekly',
+                    schedule_time: '09:00',
+                    active: true
+                  };
+                  createSchedule(newSchedule);
+                }}
+                className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition-colors"
+              >
+                Créer la première planification
+              </button>
+            </div>
+          )}
+
+          {/* Statistiques des planifications */}
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="bg-blue-50 p-4 rounded-lg">
+              <div className="text-2xl font-bold text-blue-600">{schedules.length}</div>
+              <div className="text-sm text-blue-800">Planifications créées</div>
+            </div>
+            <div className="bg-green-50 p-4 rounded-lg">
+              <div className="text-2xl font-bold text-green-600">
+                {schedules.filter(s => s.active).length}
+              </div>
+              <div className="text-sm text-green-800">Planifications actives</div>
+            </div>
+            <div className="bg-purple-50 p-4 rounded-lg">
+              <div className="text-2xl font-bold text-purple-600">
+                {schedules.filter(s => s.schedule_type === 'weekly').length}
+              </div>
+              <div className="text-sm text-purple-800">Planifications hebdomadaires</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Test d'envoi */}
+      {activeTab === 'test' && (
+        <div className="bg-white rounded-lg shadow p-6">
+          <h3 className="text-lg font-semibold mb-4">Test d'envoi d'email</h3>
+
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Template à tester
+              </label>
+              <select
+                value={testEmail.templateId || ''}
+                onChange={(e) => setTestEmail(prev => ({
+                  ...prev,
+                  templateId: e.target.value ? parseInt(e.target.value) : undefined
+                }))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Message personnalisé</option>
+                {templates.filter(t => t.active).map(template => (
+                  <option key={template.id} value={template.id}>
+                    {template.name} - {template.subject}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Email destinataire
+              </label>
+              <input
+                type="email"
+                value={testEmail.to}
+                onChange={(e) => setTestEmail(prev => ({ ...prev, to: e.target.value }))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="test@example.com"
+              />
+            </div>
+
+            {!testEmail.templateId && (
+              <>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Sujet
+                  </label>
+                  <input
+                    type="text"
+                    value={testEmail.subject}
+                    onChange={(e) => setTestEmail(prev => ({ ...prev, subject: e.target.value }))}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Message
+                  </label>
+                  <textarea
+                    value={testEmail.message}
+                    onChange={(e) => setTestEmail(prev => ({ ...prev, message: e.target.value }))}
+                    rows={6}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    placeholder="Entrez votre message de test..."
+                  />
+                </div>
+              </>
+            )}
+
+            {testEmail.templateId && (
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <h4 className="font-medium text-blue-800 mb-2">Aperçu du template</h4>
+                <div className="text-sm text-blue-700">
+                  <strong>Sujet:</strong> {templates.find(t => t.id === testEmail.templateId)?.subject}
+                </div>
+                <div className="text-sm text-blue-700 mt-2">
+                  <strong>Template:</strong> {templates.find(t => t.id === testEmail.templateId)?.name}
+                </div>
+              </div>
+            )}
+
+            <div className="flex space-x-3">
+              <button
+                onClick={sendTestEmail}
+                disabled={loading || !testEmail.to || (!testEmail.templateId && (!testEmail.subject || !testEmail.message))}
+                className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
+              >
+                {loading ? 'Envoi...' : '📧 Envoyer l\'email de test'}
+              </button>
+
+              <button
+                onClick={() => setTestEmail({
+                  to: '',
+                  subject: 'Test d\'envoi d\'email - Larguer les Amar',
+                  message: 'Ceci est un email de test envoyé depuis l\'administration.',
+                  templateId: undefined
+                })}
+                className="px-6 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700"
+              >
+                🔄 Réinitialiser
+              </button>
+            </div>
+
+            {/* Historique des tests récents */}
+            <div className="mt-8">
+              <h4 className="font-medium text-gray-900 mb-4">Historique des tests récents</h4>
+              <div className="space-y-2">
+                {logs.filter(log => log.email_type === 'test').slice(0, 5).map((log) => (
+                  <div key={log.id} className="flex justify-between items-center p-3 bg-gray-50 rounded">
+                    <div>
+                      <div className="font-medium text-sm">{log.recipient_email}</div>
+                      <div className="text-xs text-gray-500">
+                        {new Date(log.created_at).toLocaleDateString('fr-FR')} à {new Date(log.created_at).toLocaleTimeString('fr-FR')}
+                      </div>
+                    </div>
+                    <div className={`px-2 py-1 rounded text-xs font-medium ${
+                      log.status === 'sent' ? 'bg-green-100 text-green-800' :
+                      log.status === 'failed' ? 'bg-red-100 text-red-800' :
+                      'bg-yellow-100 text-yellow-800'
+                    }`}>
+                      {log.status === 'sent' ? 'Envoyé' :
+                       log.status === 'failed' ? 'Échec' : 'En attente'}
+                    </div>
+                  </div>
+                ))}
+                {logs.filter(log => log.email_type === 'test').length === 0 && (
+                  <div className="text-center py-4 text-gray-500 text-sm">
+                    Aucun test envoyé pour le moment
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Historique */}
+      {activeTab === 'logs' && (
+        <div className="bg-white rounded-lg shadow">
+          <div className="p-6 border-b border-gray-200">
+            <div className="flex justify-between items-center">
+              <h3 className="text-lg font-semibold">Historique des emails</h3>
+              <button
+                onClick={loadLogs}
+                disabled={loading}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm"
+              >
+                {loading ? '🔄 Actualisation...' : '🔄 Actualiser'}
+              </button>
+            </div>
+          </div>
+          
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Destinataire
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Sujet
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Type
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Statut
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Date
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {logs.map((log) => (
+                  <tr key={log.id}>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                      <div>
+                        <div className="font-medium">{log.recipient_name || 'N/A'}</div>
+                        <div className="text-gray-500">{log.recipient_email}</div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-900">
+                      <div className="max-w-xs truncate">{log.subject}</div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      {getEmailTypeLabel(log.email_type)}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      {getStatusBadge(log.status)}
+                      {log.error_message && (
+                        <div className="text-xs text-red-600 mt-1 max-w-xs truncate">
+                          {log.error_message}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      {new Date(log.created_at).toLocaleDateString('fr-FR')}
+                      <div className="text-xs">
+                        {new Date(log.created_at).toLocaleTimeString('fr-FR')}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      {log.status === 'failed' && (
+                        <button
+                          onClick={() => resendEmail(log.id)}
+                          disabled={loading}
+                          className="text-blue-600 hover:text-blue-900 disabled:opacity-50"
+                        >
+                          Renvoyer
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            
+            {logs.length === 0 && (
+              <div className="p-6 text-center text-gray-500">
+                Aucun email envoyé pour le moment
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Statistiques */}
+      {activeTab === 'stats' && stats && (
+        <div className="space-y-6">
+          {/* Résumé global */}
+          <div className="bg-white rounded-lg shadow p-6">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-semibold">Statistiques des emails</h3>
+              <button
+                onClick={loadStats}
+                disabled={loading}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm"
+              >
+                {loading ? '🔄 Actualisation...' : '🔄 Actualiser'}
+              </button>
+            </div>
+            <div className="bg-white rounded-lg shadow p-6">
+              <div className="text-2xl font-bold text-blue-600">{stats.total}</div>
+              <div className="text-sm text-gray-600">Total emails</div>
+            </div>
+            <div className="bg-white rounded-lg shadow p-6">
+              <div className="text-2xl font-bold text-green-600">{stats.sent}</div>
+              <div className="text-sm text-gray-600">Envoyés</div>
+            </div>
+            <div className="bg-white rounded-lg shadow p-6">
+              <div className="text-2xl font-bold text-red-600">{stats.failed}</div>
+              <div className="text-sm text-gray-600">Échecs</div>
+            </div>
+            <div className="bg-white rounded-lg shadow p-6">
+              <div className="text-2xl font-bold text-yellow-600">{stats.pending}</div>
+              <div className="text-sm text-gray-600">En attente</div>
+            </div>
+          </div>
+
+          {/* Répartition par type */}
+          <div className="bg-white rounded-lg shadow p-6">
+            <h3 className="text-lg font-semibold mb-4">Répartition par type d'email</h3>
+            <div className="space-y-3">
+              {stats.byType.map((item) => (
+                <div key={item.email_type} className="flex justify-between items-center">
+                  <span className="text-sm text-gray-700">
+                    {getEmailTypeLabel(item.email_type)}
+                  </span>
+                  <span className="text-sm font-medium text-gray-900">
+                    {item.count}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Activité des 30 derniers jours */}
+          <div className="bg-white rounded-lg shadow p-6">
+            <h3 className="text-lg font-semibold mb-4">Activité des 30 derniers jours</h3>
+            <div className="space-y-2">
+              {stats.last30Days.slice(0, 10).map((item) => (
+                <div key={item.date} className="flex justify-between items-center">
+                  <span className="text-sm text-gray-700">
+                    {new Date(item.date).toLocaleDateString('fr-FR')}
+                  </span>
+                  <span className="text-sm font-medium text-gray-900">
+                    {item.count} emails
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal d'édition de template */}
+      {editingTemplate && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-7xl w-full max-h-[95vh] overflow-hidden flex flex-col">
+            <div className="p-6 border-b">
+              <div className="flex justify-between items-center">
+                <h3 className="text-xl font-semibold">Éditeur de template avancé</h3>
+                <button
+                  onClick={() => setEditingTemplate(null)}
+                  className="text-gray-400 hover:text-gray-600 text-2xl"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-hidden">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-full p-6 overflow-y-auto">
+                {/* Panneau d'édition */}
+                <div className="flex flex-col space-y-4 min-h-0">
+                  <div className="bg-gray-50 p-4 rounded-lg">
+                    <h4 className="font-medium text-gray-900 mb-4">Configuration du template</h4>
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">
+                            Nom du template *
+                          </label>
+                          <input
+                            type="text"
+                            value={editingTemplate.name}
+                            onChange={(e) => setEditingTemplate({...editingTemplate, name: e.target.value})}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            placeholder="Ex: Confirmation de commande"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">
+                            Type de template *
+                          </label>
+                          <select
+                            value={editingTemplate.type}
+                            onChange={(e) => setEditingTemplate({...editingTemplate, type: e.target.value})}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                          >
+                            <option value="order_confirmation">Confirmation de commande</option>
+                            <option value="status_update">Mise à jour de statut</option>
+                            <option value="welcome">Email de bienvenue</option>
+                            <option value="newsletter">Newsletter</option>
+                            <option value="payment_reminder">Rappel de paiement</option>
+                            <option value="custom">Personnalisé</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Sujet de l'email *
+                        </label>
+                        <input
+                          type="text"
+                          value={editingTemplate.subject}
+                          onChange={(e) => setEditingTemplate({...editingTemplate, subject: e.target.value})}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                          placeholder="Ex: Confirmation de votre commande #{{order_id}}"
+                        />
+                      </div>
+
+                      <div className="flex items-center">
+                        <input
+                          type="checkbox"
+                          id="template-active"
+                          checked={editingTemplate.active}
+                          onChange={(e) => setEditingTemplate({...editingTemplate, active: e.target.checked})}
+                          className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                        />
+                        <label htmlFor="template-active" className="ml-2 text-sm text-gray-700">
+                          Template actif
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Variables dynamiques disponibles */}
+                  <div className="bg-blue-50 p-4 rounded-lg max-h-48 overflow-y-auto">
+                    <h4 className="font-medium text-gray-900 mb-3">Variables dynamiques disponibles</h4>
+                    <div className="grid grid-cols-2 gap-2 text-sm">
+                      <div className="space-y-1">
+                        <div className="font-medium text-blue-800">Client:</div>
+                        <button
+                          onClick={() => {
+                            const textarea = document.querySelector('textarea[name="template-content"]') as HTMLTextAreaElement;
+                            if (textarea) {
+                              const start = textarea.selectionStart;
+                              const end = textarea.selectionEnd;
+                              const text = textarea.value;
+                              const before = text.substring(0, start);
+                              const after = text.substring(end, text.length);
+                              textarea.value = before + '{{customer_name}}' + after;
+                              setEditingTemplate({...editingTemplate, content: textarea.value});
+                              textarea.focus();
+                              textarea.setSelectionRange(start + '{{customer_name}}'.length, start + '{{customer_name}}'.length);
+                            }
+                          }}
+                          className="block w-full text-left px-2 py-1 bg-white rounded border hover:bg-blue-100 transition-colors"
+                        >
+                          {'{{customer_name}}'}
+                        </button>
+                        <button
+                          onClick={() => {
+                            const textarea = document.querySelector('textarea[name="template-content"]') as HTMLTextAreaElement;
+                            if (textarea) {
+                              const start = textarea.selectionStart;
+                              const end = textarea.selectionEnd;
+                              const text = textarea.value;
+                              const before = text.substring(0, start);
+                              const after = text.substring(end, text.length);
+                              textarea.value = before + '{{customer_email}}' + after;
+                              setEditingTemplate({...editingTemplate, content: textarea.value});
+                              textarea.focus();
+                              textarea.setSelectionRange(start + '{{customer_email}}'.length, start + '{{customer_email}}'.length);
+                            }
+                          }}
+                          className="block w-full text-left px-2 py-1 bg-white rounded border hover:bg-blue-100 transition-colors"
+                        >
+                          {'{{customer_email}}'}
+                        </button>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="font-medium text-blue-800">Commande:</div>
+                        <button
+                          onClick={() => {
+                            const textarea = document.querySelector('textarea[name="template-content"]') as HTMLTextAreaElement;
+                            if (textarea) {
+                              const start = textarea.selectionStart;
+                              const end = textarea.selectionEnd;
+                              const text = textarea.value;
+                              const before = text.substring(0, start);
+                              const after = text.substring(end, text.length);
+                              textarea.value = before + '{{order_id}}' + after;
+                              setEditingTemplate({...editingTemplate, content: textarea.value});
+                              textarea.focus();
+                              textarea.setSelectionRange(start + '{{order_id}}'.length, start + '{{order_id}}'.length);
+                            }
+                          }}
+                          className="block w-full text-left px-2 py-1 bg-white rounded border hover:bg-blue-100 transition-colors"
+                        >
+                          {'{{order_id}}'}
+                        </button>
+                        <button
+                          onClick={() => {
+                            const textarea = document.querySelector('textarea[name="template-content"]') as HTMLTextAreaElement;
+                            if (textarea) {
+                              const start = textarea.selectionStart;
+                              const end = textarea.selectionEnd;
+                              const text = textarea.value;
+                              const before = text.substring(0, start);
+                              const after = text.substring(end, text.length);
+                              textarea.value = before + '{{order_total}}' + after;
+                              setEditingTemplate({...editingTemplate, content: textarea.value});
+                              textarea.focus();
+                              textarea.setSelectionRange(start + '{{order_total}}'.length, start + '{{order_total}}'.length);
+                            }
+                          }}
+                          className="block w-full text-left px-2 py-1 bg-white rounded border hover:bg-blue-100 transition-colors"
+                        >
+                          {'{{order_total}}'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Éditeur HTML */}
+                  <div className="flex-1 flex flex-col bg-gray-50 rounded-lg overflow-hidden">
+                    <div className="p-4 border-b bg-white flex-shrink-0">
+                      <h4 className="font-medium text-gray-900">Contenu HTML du template *</h4>
+                      <p className="text-sm text-gray-600 mt-1">
+                        Utilisez les variables dynamiques ci-dessus pour personnaliser votre email
+                      </p>
+                    </div>
+                    <div className="flex-1 p-4 min-h-0">
+                      <textarea
+                        name="template-content"
+                        value={editingTemplate.content}
+                        onChange={(e) => setEditingTemplate({...editingTemplate, content: e.target.value})}
+                        className="w-full h-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent font-mono text-sm resize-none overflow-y-auto"
+                        placeholder="<html><body>Votre contenu HTML ici...</body></html>"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Panneau d'aperçu */}
+                <div className="flex flex-col space-y-4 min-h-0">
+                  <div className="bg-green-50 p-4 rounded-lg">
+                    <h4 className="font-medium text-gray-900 mb-3">Aperçu en temps réel</h4>
+                    <div className="bg-white border rounded-lg p-3">
+                      <div className="text-sm text-gray-600 mb-2">Sujet:</div>
+                      <div className="font-medium text-gray-900 bg-gray-50 p-2 rounded">
+                        {editingTemplate.subject || 'Aucun sujet défini'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 bg-white border rounded-lg overflow-hidden flex flex-col">
+                    <div className="bg-gray-100 px-4 py-2 border-b flex-shrink-0">
+                      <span className="text-sm text-gray-600">Aperçu du rendu HTML</span>
+                    </div>
+                    <div className="flex-1 p-4 overflow-y-auto">
+                      <style>
+                        {`
+                          .email-preview {
+                            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                            max-width: 600px;
+                            margin: 0 auto;
+                            background-color: #ffffff;
+                            border: 1px solid #e5e7eb;
+                            border-radius: 8px;
+                            padding: 20px;
+                          }
+                          .email-preview * {
+                            max-width: 100%;
+                            box-sizing: border-box;
+                          }
+                          .email-preview h1, .email-preview h2, .email-preview h3 {
+                            color: #1f2937;
+                            margin-top: 0;
+                          }
+                          .email-preview p {
+                            line-height: 1.6;
+                            color: #4b5563;
+                          }
+                          .email-preview a {
+                            color: #3b82f6;
+                            text-decoration: none;
+                          }
+                          .email-preview a:hover {
+                            text-decoration: underline;
+                          }
+                        `}
+                      </style>
+                      <div
+                        className="email-preview"
+                        dangerouslySetInnerHTML={{
+                          __html: editingTemplate.content || '<p class="text-gray-500 italic">Aucun contenu HTML défini</p>'
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-between items-center mt-6 pt-4 border-t">
+                <div className="flex space-x-3">
+                  <button
+                    onClick={() => setShowPreview(editingTemplate)}
+                    className="px-4 py-2 text-blue-700 bg-blue-100 rounded-lg hover:bg-blue-200 transition-colors"
+                  >
+                    🖼️ Aperçu complet
+                  </button>
+                  <button
+                    onClick={() => {
+                      const blob = new Blob([editingTemplate.content], { type: 'text/html' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `${editingTemplate.name}.html`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="px-4 py-2 text-green-700 bg-green-100 rounded-lg hover:bg-green-200 transition-colors"
+                  >
+                    💾 Exporter HTML
+                  </button>
+                </div>
+
+                <div className="flex space-x-3">
+                  <button
+                    onClick={() => setEditingTemplate(null)}
+                    className="px-4 py-2 text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    onClick={() => {
+                      // Validation basique
+                      if (!editingTemplate.name.trim()) {
+                        showMessage('error', 'Le nom du template est obligatoire');
+                        return;
+                      }
+                      if (!editingTemplate.subject.trim()) {
+                        showMessage('error', 'Le sujet de l\'email est obligatoire');
+                        return;
+                      }
+                      if (!editingTemplate.content.trim()) {
+                        showMessage('error', 'Le contenu HTML est obligatoire');
+                        return;
+                      }
+
+                      saveTemplate(editingTemplate);
+                      setEditingTemplate(null);
+                    }}
+                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  >
+                    💾 Sauvegarder
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de prévisualisation */}
+      {showPreview && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-6xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div className="p-6">
+              <div className="flex justify-between items-center mb-6">
+                <h3 className="text-xl font-semibold">Prévisualisation - {showPreview.name}</h3>
+                <button
+                  onClick={() => setShowPreview(null)}
+                  className="text-gray-400 hover:text-gray-600 text-2xl"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="mb-4">
+                <div className="bg-gray-50 p-3 rounded-lg">
+                  <strong>Sujet:</strong> {showPreview.subject}
+                </div>
+              </div>
+
+              <div className="border rounded-lg overflow-hidden">
+                <div className="bg-gray-100 px-4 py-2 border-b">
+                  <span className="text-sm text-gray-600">Aperçu de l'email</span>
+                </div>
+                <div className="p-4 max-h-96 overflow-y-auto">
+                  <style>
+                    {`
+                      .email-preview {
+                        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                        max-width: 600px;
+                        margin: 0 auto;
+                        background-color: #ffffff;
+                      }
+                      .email-preview * {
+                        max-width: 100%;
+                        box-sizing: border-box;
+                      }
+                    `}
+                  </style>
+                  <div
+                    className="email-preview"
+                    dangerouslySetInnerHTML={{ __html: showPreview.content }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end mt-6">
+                <button
+                  onClick={() => setShowPreview(null)}
+                  className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
+                >
+                  Fermer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal d'édition de schedule */}
+      {editingSchedule && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div className="p-6">
+              <div className="flex justify-between items-center mb-6">
+                <h3 className="text-xl font-semibold">Modifier la planification</h3>
+                <button
+                  onClick={() => setEditingSchedule(null)}
+                  className="text-gray-400 hover:text-gray-600 text-2xl"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="space-y-6">
+                {/* Informations générales */}
+                <div className="bg-gray-50 p-4 rounded-lg">
+                  <h4 className="font-medium text-gray-900 mb-4">Informations générales</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Nom de la planification *
+                      </label>
+                      <input
+                        type="text"
+                        value={editingSchedule.name}
+                        onChange={(e) => setEditingSchedule({...editingSchedule, name: e.target.value})}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        placeholder="Ex: Newsletter hebdomadaire"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Template à utiliser *
+                      </label>
+                      <select
+                        value={editingSchedule.template_id}
+                        onChange={(e) => setEditingSchedule({...editingSchedule, template_id: parseInt(e.target.value)})}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      >
+                        {templates.map(template => (
+                          <option key={template.id} value={template.id}>
+                            {template.name} - {template.subject}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Configuration de la planification */}
+                <div className="bg-blue-50 p-4 rounded-lg">
+                  <h4 className="font-medium text-gray-900 mb-4">Configuration de la planification</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Type de planification *
+                      </label>
+                      <select
+                        value={editingSchedule.schedule_type}
+                        onChange={(e) => setEditingSchedule({...editingSchedule, schedule_type: e.target.value as any})}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      >
+                        <option value="immediate">Immédiat</option>
+                        <option value="daily">Quotidienne</option>
+                        <option value="weekly">Hebdomadaire</option>
+                        <option value="monthly">Mensuelle</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Heure d'envoi *
+                      </label>
+                      <input
+                        type="time"
+                        value={editingSchedule.schedule_time}
+                        onChange={(e) => setEditingSchedule({...editingSchedule, schedule_time: e.target.value})}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Statut
+                      </label>
+                      <div className="flex items-center mt-2">
+                        <input
+                          type="checkbox"
+                          id="schedule-active"
+                          checked={editingSchedule.active}
+                          onChange={(e) => setEditingSchedule({...editingSchedule, active: e.target.checked})}
+                          className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                        />
+                        <label htmlFor="schedule-active" className="ml-2 text-sm text-gray-700">
+                          Planification active
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Configuration des destinataires */}
+                <div className="bg-green-50 p-4 rounded-lg">
+                  <h4 className="font-medium text-gray-900 mb-4">Destinataires</h4>
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Type de destinataires *
+                      </label>
+                      <select
+                        value={editingSchedule.recipient_type}
+                        onChange={(e) => setEditingSchedule({...editingSchedule, recipient_type: e.target.value as any})}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      >
+                        <option value="all_customers">Tous les clients</option>
+                        <option value="new_customers">Nouveaux clients (derniers 30 jours)</option>
+                        <option value="inactive_customers">Clients inactifs (plus de 90 jours)</option>
+                        <option value="specific_emails">Liste spécifique</option>
+                      </select>
+                    </div>
+
+                    {editingSchedule.recipient_type === 'specific_emails' && (
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Adresses email (une par ligne)
+                        </label>
+                        <textarea
+                          value={editingSchedule.recipients?.join('\n') || ''}
+                          onChange={(e) => setEditingSchedule({
+                            ...editingSchedule,
+                            recipients: e.target.value.split('\n').filter(email => email.trim())
+                          })}
+                          rows={4}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                          placeholder="email1@example.com&#10;email2@example.com&#10;email3@example.com"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                          {editingSchedule.recipients?.length || 0} destinataires
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Informations de suivi */}
+                <div className="bg-purple-50 p-4 rounded-lg">
+                  <h4 className="font-medium text-gray-900 mb-4">Informations de suivi</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                    <div>
+                      <span className="text-gray-600">Dernier envoi:</span>
+                      <div className="font-medium">
+                        {editingSchedule.last_sent
+                          ? new Date(editingSchedule.last_sent).toLocaleString('fr-FR')
+                          : 'Jamais'
+                        }
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Prochain envoi prévu:</span>
+                      <div className="font-medium">
+                        {editingSchedule.next_send
+                          ? new Date(editingSchedule.next_send).toLocaleString('fr-FR')
+                          : 'Non calculé'
+                        }
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => setEditingSchedule(null)}
+                  className="px-4 py-2 text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+                >
+                  Annuler
+                </button>
+                <button
+                  onClick={() => {
+                    updateSchedule(editingSchedule.id, editingSchedule);
+                    setEditingSchedule(null);
+                  }}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  Sauvegarder les modifications
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+};
+
+export default EmailManager;
